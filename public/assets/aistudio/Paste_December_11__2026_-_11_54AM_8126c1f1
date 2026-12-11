@@ -1,0 +1,2144 @@
+<!-- หน้าหลักและภาพรวมเส้นทาง (Desktop) -->
+<!DOCTYPE html><html lang="th"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ฅนเดินป่า — ห้องเรียนรู้การท่องเที่ยวเชิงนิเวศ อุทยานแห่งชาติแม่วาง</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent-lime': '#E3EF26',
+        'leaf-tint': '#E2FBCE',
+        'cream-mist': '#FFFDEE',
+        'forest-emerald': '#076653',
+        'forest-deep': '#0C342C',
+        'forest-night': '#06231D',
+        'wood-warm': '#805533',
+        'success': '#1E7A4C',
+        'warning': '#B45309',
+        'light-primary': '#004C3D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#076653',
+        'light-on-primary-container': '#E2FBCE',
+        'light-secondary': '#805533',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE3',
+        'light-on-secondary-container': '#4A280A',
+        'light-tertiary': '#424600',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E3EF26',
+        'light-on-tertiary-container': '#1B1D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F1',
+        'light-on-background': '#1B1C17',
+        'light-surface': '#FBF9F1',
+        'light-surface-dim': '#DCDAD2',
+        'light-surface-bright': '#FFFDEE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6F4EC',
+        'light-surface-container': '#F0EEE6',
+        'light-surface-container-high': '#EAE8E0',
+        'light-surface-container-highest': '#E4E3DB',
+        'light-on-surface': '#1B1C17',
+        'light-surface-variant': '#DAE5DF',
+        'light-on-surface-variant': '#3F4945',
+        'light-outline': '#6F7975',
+        'light-outline-variant': '#BEC9C4',
+        'light-inverse-surface': '#0C342C',
+        'light-inverse-on-surface': '#F3F1E9',
+        'light-inverse-primary': '#87D5BE',
+        'light-shadow': '#06231D',
+        'light-scrim': '#06231D',
+        'dark-primary': '#87D5BE',
+        'dark-on-primary': '#00382C',
+        'dark-primary-container': '#076653',
+        'dark-on-primary-container': '#92E1C9',
+        'dark-secondary': '#F4BB92',
+        'dark-on-secondary': '#4A280A',
+        'dark-secondary-container': '#653D1E',
+        'dark-on-secondary-container': '#FFDCC5',
+        'dark-tertiary': '#C5D000',
+        'dark-on-tertiary': '#303300',
+        'dark-tertiary-container': '#595E00',
+        'dark-on-tertiary-container': '#EFFB35',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#06231D',
+        'dark-on-background': '#E4E3DB',
+        'dark-surface': '#0C342C',
+        'dark-surface-dim': '#06231D',
+        'dark-surface-bright': '#18493E',
+        'dark-surface-container-lowest': '#06231D',
+        'dark-surface-container-low': '#0C342C',
+        'dark-surface-container': '#123F36',
+        'dark-surface-container-high': '#18493E',
+        'dark-surface-container-highest': '#205549',
+        'dark-on-surface': '#F3F1E9',
+        'dark-surface-variant': '#3F4945',
+        'dark-on-surface-variant': '#BEC9C4',
+        'dark-outline': '#88938E',
+        'dark-outline-variant': '#3F4945',
+        'dark-inverse-surface': '#FBF9F1',
+        'dark-inverse-on-surface': '#1B1C17',
+        'dark-inverse-primary': '#076653',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Anuphan"', 'sans-serif'],
+        'headline': ['"Anuphan"', 'sans-serif'],
+        'title': ['"Anuphan"', 'sans-serif'],
+        'body': ['"Noto Sans Thai"', 'sans-serif'],
+        'label': ['"Noto Sans Thai"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '58px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.25px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '280ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@500&amp;family=Noto+Sans+Thai:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Shared Desktop App Shell Header -->
+  <header class="sticky top-0 z-30 bg-forest-night text-cream-mist border-b border-forest-emerald/40">
+    <div class="max-w-7xl mx-auto px-gutter-xl h-20 flex items-center justify-between gap-gutter-lg">
+      <a href="../home-desktop/HomeDesktop.html" class="flex items-center gap-gutter-sm">
+        <span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-forest-emerald text-accent-lime">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">forest</span>
+        </span>
+        <div class="flex flex-col">
+          <span class="font-headline text-title-lg text-cream-mist" data-design-text-token="title-lg">ฅนเดินป่า</span>
+          <span class="font-body text-label-sm text-leaf-tint" data-design-text-token="label-sm">อุทยานแห่งชาติแม่วาง</span>
+        </div>
+      </a>
+
+      <nav aria-label="เมนูหลัก" class="flex items-center gap-gutter-lg">
+        <a href="../home-desktop/HomeDesktop.html" class="font-label text-label-lg text-accent-lime border-b-2 border-accent-lime py-1" data-design-text-token="label-lg">หน้าหลัก</a>
+        <a href="../classroom-guide-desktop/ClassroomGuideDesktop.html" class="font-label text-label-lg text-leaf-tint hover:text-cream-mist py-1 transition-colors duration-state-change" data-design-text-token="label-lg">คู่มือห้องเรียน</a>
+        <a href="../trail-booking-desktop/TrailBookingDesktop.html" class="font-label text-label-lg text-leaf-tint hover:text-cream-mist py-1 transition-colors duration-state-change" data-design-text-token="label-lg">จองเส้นทาง</a>
+      </nav>
+
+      <!-- COMPONENT: button-with-icon -->
+      <a href="../trail-booking-desktop/TrailBookingDesktop.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-accent-lime text-forest-night font-label text-label-lg hover:bg-leaf-tint transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">hiking</span>
+        <span data-design-text-token="label-lg">จองเส้นทางเดินป่า</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="flex-1">
+    <!-- Hero Section with Forest Canopy & Wood Atmosphere -->
+    <section class="relative overflow-hidden bg-forest-night">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrAX8tacxyHanvocjIrKnNa_s_w6ze8BtxuhrWKAgrI3zZTe3MLDhoD9P4pAy2ePjiX35ZTVbf6JMor-0BZdK1PQqVe24N_WyKZudQh0zBRuGEIeO2RqYywXXDIhss4xHpeg67gfcU-FMax19Q0_uDZgTMS5-2tJNyOUlAKYKxTGorZ2yavNxJ_TynclYNDeRWBplc8yxYklBSfxwAandWcxx7OzmUptHzyPoR7QUK8tta1gE27hspB4HrbNXA" alt="บรรยากาศผืนป่าและแสงแดดยามเช้าในอุทยานแห่งชาติแม่วาง" class="absolute inset-0 w-full h-full object-cover opacity-55">
+      <div class="absolute inset-0 bg-gradient-to-r from-forest-night via-forest-deep/85 to-forest-night/40"></div>
+
+      <div class="relative max-w-7xl mx-auto px-gutter-xl py-section grid grid-cols-12 gap-gutter-xl items-center">
+        <div class="col-span-7 flex flex-col gap-gutter-lg">
+          <div class="flex items-center gap-gutter-sm">
+            <!-- COMPONENT: badge-status -->
+            <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-leaf-tint text-forest-night font-label text-label-sm">
+              <span data-design-text-token="label-sm">เปิดเดินป่าตามปกติ • ฤดูกาลท่องเที่ยว</span>
+            </span>
+          </div>
+
+          <h1 class="font-display text-display-lg text-cream-mist text-balance" data-design-text-token="display-lg">
+            ห้องเรียนรู้การท่องเที่ยวเชิงนิเวศ “ฅนเดินป่า”
+          </h1>
+          <p class="font-body text-body-lg text-leaf-tint max-w-prose text-pretty" data-design-text-token="body-lg">
+            สำรวจเส้นทางธรรมชาติ สัมผัสความงดงามของป่าเต็งรัง ป่าเบญจพรรณ และสายน้ำแม่วาง พร้อมเรียนรู้การอนุรักษ์ระบบนิเวศอย่างยั่งยืน
+          </p>
+
+          <div class="flex flex-wrap items-center gap-gutter-md">
+            <!-- COMPONENT: button-with-icon -->
+            <a href="../trail-booking-desktop/TrailBookingDesktop.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-accent-lime text-forest-night font-label text-label-lg hover:bg-leaf-tint transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">calendar_month</span>
+              <span data-design-text-token="label-lg">จองเส้นทางเดินป่า</span>
+            </a>
+
+            <!-- COMPONENT: button-secondary -->
+            <a href="../classroom-guide-desktop/ClassroomGuideDesktop.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-forest-deep/90 text-cream-mist border border-leaf-tint/40 font-label text-label-lg hover:bg-forest-emerald transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span>
+              <span data-design-text-token="label-lg">เปิดคู่มือเตรียมตัว</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Park Metrics Wood-Toned Glass Panel -->
+        <div class="col-span-5 grid grid-cols-1 gap-gutter-md">
+          <div class="rounded-lg bg-forest-deep/90 border border-leaf-tint/20 p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-leaf-tint" data-design-text-token="label-sm">พื้นที่รับผิดชอบทั้งหมด</span>
+              <span class="font-headline text-headline-lg text-accent-lime tabular-nums" data-design-text-token="headline-lg">119.6 ตร.กม.</span>
+            </div>
+            <span class="material-symbols-outlined text-headline-lg text-leaf-tint" aria-hidden="true">terrain</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-gutter-md">
+            <div class="rounded-lg bg-forest-deep/90 border border-leaf-tint/20 p-gutter-lg flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-leaf-tint" data-design-text-token="label-sm">เส้นทางเดินป่าระยะไกล</span>
+              <span class="font-headline text-headline-md text-cream-mist tabular-nums" data-design-text-token="headline-md">2 เส้นทาง</span>
+              <span class="font-body text-label-sm text-leaf-tint/80" data-design-text-token="label-sm">น้ำตกม่านฟ้า • ดอยต๊อด</span>
+            </div>
+            <div class="rounded-lg bg-forest-deep/90 border border-leaf-tint/20 p-gutter-lg flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-leaf-tint" data-design-text-token="label-sm">เส้นทางศึกษาธรรมชาติ</span>
+              <span class="font-headline text-headline-md text-cream-mist tabular-nums" data-design-text-token="headline-md">2 เส้นทาง</span>
+              <span class="font-body text-label-sm text-leaf-tint/80" data-design-text-token="label-sm">ผาช่อ • กิ่วเสือเต้น</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Wood & Forest Textured Backdrop Band: Hiking Trails -->
+    <section class="relative py-section bg-light-surface-container-low border-b border-light-outline-variant/40">
+      <div class="max-w-7xl mx-auto px-gutter-xl flex flex-col gap-gutter-xl">
+        <div class="flex items-end justify-between gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-wood-warm" data-design-text-token="label-sm">เส้นทางเดินป่าแนะนำ</span>
+            <h2 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">สำรวจ 2 เส้นทางเดินป่าหลักแห่งแม่วาง</h2>
+          </div>
+          <a href="../trail-booking-desktop/TrailBookingDesktop.html" class="inline-flex items-center gap-gutter-xs font-label text-label-lg text-light-primary hover:underline" data-design-text-token="label-lg">
+            <span>จองรอบเดินป่าออนไลน์</span>
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+          </a>
+        </div>
+
+        <div class="grid grid-cols-12 gap-gutter-lg items-stretch">
+          <!-- Trail 1: Marn Fah Waterfall -->
+          <!-- COMPONENT: card-action -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="col-span-6 rounded-xl bg-forest-deep text-cream-mist overflow-hidden flex flex-col justify-between shadow-md h-full">
+            <div>
+              <div class="relative h-64 overflow-hidden">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDAEFS2qsxEk1THALpoTFhT5ZAUFNP6uTb2Ivx--g1cv3QxuOHc17zAV2aWb1brRdC865GmsVzLdegDCdxb6zKYWmV-bqhWldWDLld8DZWeKVJPnnGtT13ICJS419ufmmW-sDPKcY9RMiOXSsRvQSMSrnlsGv_MTsn_EwAw6C9ALwtTooQi-jG-5iDfzGVVkphHcrpazNGxYXWyhY5nBDXLngr7yqRkkfkV3RuSqlNED8FwoQEvh_k3OFHdisWI5HJOeQ" alt="เส้นทางเดินป่าน้ำตกม่านฟ้า" class="w-full h-full object-cover">
+                <div class="absolute inset-0 bg-gradient-to-t from-forest-deep via-transparent to-transparent"></div>
+                <span class="absolute top-4 left-4 inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-accent-lime text-forest-night font-label text-label-sm" data-design-text-token="label-sm">
+                  เส้นทางที่ 1 • น้ำตกม่านฟ้า
+                </span>
+              </div>
+              <div class="p-gutter-lg flex flex-col gap-gutter-md">
+                <header class="flex flex-col gap-gutter-xs">
+                  <h3 class="font-title text-title-lg text-cream-mist" data-design-text-token="title-lg">เส้นทางเดินป่าน้ำตกม่านฟ้า (Marn Fah Waterfall)</h3>
+                  <p class="font-mono text-mono-md text-accent-lime tabular-nums" data-design-text-token="mono-md">8.79 กม. • 3.5–4 ชม. • ระดับปานกลาง</p>
+                </header>
+                <p class="font-body text-body-md text-leaf-tint text-pretty" data-design-text-token="body-md">
+                  เริ่มต้นที่ฝายแม่ตืน ผ่านป่าเต็งรัง ป่าเบญจพรรณ และลำธารใสตลอดสาย พักรับประทานอาหารกลางวันท่ามกลางม่านน้ำตก
+                </p>
+                <div class="grid grid-cols-2 gap-gutter-sm pt-2 border-t border-forest-emerald/50">
+                  <div class="flex flex-col">
+                    <span class="font-label text-label-sm text-leaf-tint/80" data-design-text-token="label-sm">จุดเริ่มต้น (ฝายแม่ตืน)</span>
+                    <span class="font-mono text-mono-md text-cream-mist tabular-nums" data-design-text-token="mono-md">47Q 467824, 2052194</span>
+                  </div>
+                  <div class="flex flex-col">
+                    <span class="font-label text-label-sm text-leaf-tint/80" data-design-text-token="label-sm">จุดหมาย (น้ำตกม่านฟ้า)</span>
+                    <span class="font-mono text-mono-md text-cream-mist tabular-nums" data-design-text-token="mono-md">47Q 466965, 2055369</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <footer class="px-gutter-lg pb-gutter-lg flex items-center justify-between gap-gutter-md">
+              <span class="font-label text-label-sm text-leaf-tint" data-design-text-token="label-sm">6 จุดเรียนรู้ระบบนิเวศ</span>
+              <a href="../trail-booking-desktop/TrailBookingDesktop.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2.5 rounded-full bg-accent-lime text-forest-night font-label text-label-lg hover:bg-leaf-tint transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">จองเส้นทางนี้</span>
+              </a>
+            </footer>
+          </article>
+
+          <!-- Trail 2: Doi Tod -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="col-span-6 rounded-xl bg-forest-deep text-cream-mist overflow-hidden flex flex-col justify-between shadow-md h-full">
+            <div>
+              <div class="relative h-64 overflow-hidden">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAtPeoLPGb39Q0N2b4qacqg7a3pnsIBpluhqXN-WKb8bI85l-mRqGYO2VNpbpsedSB1w8geTRO8peraOl2xf-ld6qBYKXxiLee1b_U2zk_yL1gLAG8So9jIVB1ED4SnEgjfthFpei38p7txlz692Ymei-pyAbxszk7N-eHZc3wAOq3Bu-A9c_1ftLeKXc9XYh7PkFLUhuL85JCUPLTMFh0yfTT8ATIrXxStLkDPIN1BZvt_E-M30YJMv8R0CO4" alt="เส้นทางเดินป่าดอยต๊อด" class="w-full h-full object-cover">
+                <div class="absolute inset-0 bg-gradient-to-t from-forest-deep via-transparent to-transparent"></div>
+                <span class="absolute top-4 left-4 inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-leaf-tint text-forest-night font-label text-label-sm" data-design-text-token="label-sm">
+                  เส้นทางที่ 2 • ดอยต๊อด
+                </span>
+              </div>
+              <div class="p-gutter-lg flex flex-col gap-gutter-md">
+                <header class="flex flex-col gap-gutter-xs">
+                  <h3 class="font-title text-title-lg text-cream-mist" data-design-text-token="title-lg">เส้นทางเดินป่าดอยต๊อด (Doi Tod Trail)</h3>
+                  <p class="font-mono text-mono-md text-accent-lime tabular-nums" data-design-text-token="mono-md">12.54 กม. • 5–6 ชม. • ระดับปานกลาง</p>
+                </header>
+                <p class="font-body text-body-md text-leaf-tint text-pretty" data-design-text-token="body-md">
+                  เริ่มต้นจากหน่วยพิทักษ์ มว.1 (ห้วยต้นตึง) เดินลัดเลาะสันเขาชมหน้าผาตะกอนโบราณอายุ 3–5 ล้านปี และพันธุ์ไม้หายาก
+                </p>
+                <div class="grid grid-cols-2 gap-gutter-sm pt-2 border-t border-forest-emerald/50">
+                  <div class="flex flex-col">
+                    <span class="font-label text-label-sm text-leaf-tint/80" data-design-text-token="label-sm">จุดเริ่มต้น (มว.1 ห้วยต้นตึง)</span>
+                    <span class="font-mono text-mono-md text-cream-mist tabular-nums" data-design-text-token="mono-md">47Q 467893, 2043133</span>
+                  </div>
+                  <div class="flex flex-col">
+                    <span class="font-label text-label-sm text-leaf-tint/80" data-design-text-token="label-sm">จุดหมาย (ยอดดอยต๊อด)</span>
+                    <span class="font-mono text-mono-md text-cream-mist tabular-nums" data-design-text-token="mono-md">47Q 469952, 2043353</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <footer class="px-gutter-lg pb-gutter-lg flex items-center justify-between gap-gutter-md">
+              <span class="font-label text-label-sm text-leaf-tint" data-design-text-token="label-sm">4 จุดเรียนรู้ + หน้าผาตะกอน</span>
+              <a href="../trail-booking-desktop/TrailBookingDesktop.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2.5 rounded-full bg-accent-lime text-forest-night font-label text-label-lg hover:bg-leaf-tint transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">จองเส้นทางนี้</span>
+              </a>
+            </footer>
+          </article>
+        </div>
+
+        <!-- Short Nature Study Trails Strip -->
+        <div class="grid grid-cols-2 gap-gutter-lg">
+          <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant/50 p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md">
+              <span class="inline-flex items-center justify-center w-12 h-12 rounded-md bg-light-secondary-container text-wood-warm">
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">landscape</span>
+              </span>
+              <div class="flex flex-col">
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">เส้นทางศึกษาธรรมชาติผาช่อ</h3>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">ชมประติมากรรมหน้าผาตะกอนแม่น้ำโบราณ 3–5 ล้านปี</p>
+              </div>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-leaf-tint text-forest-night font-label text-label-sm" data-design-text-token="label-sm">ระยะสั้น</span>
+          </div>
+
+          <div class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant/50 p-gutter-lg flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md">
+              <span class="inline-flex items-center justify-center w-12 h-12 rounded-md bg-light-secondary-container text-wood-warm">
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">park</span>
+              </span>
+              <div class="flex flex-col">
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">เส้นทางศึกษาธรรมชาติกิ่วเสือเต้น</h3>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">เส้นทางเดินชมธรรมชาติและจุดชมวิวธรณีสัณฐาน</p>
+              </div>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-leaf-tint text-forest-night font-label text-label-sm" data-design-text-token="label-sm">ระยะสั้น</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Illustrated Trail Map & Ecology Highlights -->
+    <section class="py-section bg-light-surface">
+      <div class="max-w-7xl mx-auto px-gutter-xl grid grid-cols-12 gap-gutter-xl items-start">
+        <div class="col-span-7 flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-wood-warm" data-design-text-token="label-sm">แผนที่ภาพประกอบเส้นทาง</span>
+            <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">แผนที่เส้นทางเดินป่าและจุดเรียนรู้ธรรมชาติ</h2>
+          </div>
+          <div class="rounded-xl overflow-hidden border border-light-outline-variant/60 bg-cream-mist shadow-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAJjWSz6l7T0l8MWHcVxOvpKHD0WQulyoISNQUAVWzVvPFXZzu3d1C2GpFi-s9-lvzY0ZoI2aSaRgpInIZGyVZRbzeQ68mFDtwVXyn4yc-Sz0aum1o3z4VGri1r-dtHPr0-5ACTEPNkubeOpclemDooQunu7sZ2nCLzoFQwjwpLK0gl8PKle16Ja6Z1dJu7HjHQQt4VLeE1eHT4goXhyzpJXVSJpk1CPhvof4yE_H8JKbxB-BHOJteoGME" alt="แผนที่เส้นทางเดินป่าอุทยานแห่งชาติแม่วาง" class="w-full h-80 object-cover">
+            <div class="p-gutter-md bg-light-surface-container-low flex flex-wrap items-center gap-gutter-md">
+              <span class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">flag</span> จุดเริ่มต้น
+              </span>
+              <span class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">
+                <span class="material-symbols-outlined text-title-md text-wood-warm" aria-hidden="true">visibility</span> จุดชมวิว
+              </span>
+              <span class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">water_drop</span> น้ำตกม่านฟ้า
+              </span>
+              <span class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">
+                <span class="material-symbols-outlined text-title-md text-wood-warm" aria-hidden="true">local_parking</span> ที่จอดรถ / หน่วยพิทักษ์
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ecology Card Inspired by Attached Wildlife Infographic -->
+        <div class="col-span-5 flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-wood-warm" data-design-text-token="label-sm">สารานุกรมสิ่งมีชีวิต</span>
+            <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">จุดเรียนรู้เด่นในห้องเรียนป่า</h2>
+          </div>
+
+          <div class="rounded-xl bg-forest-deep text-cream-mist overflow-hidden shadow-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBaoctXpn9mbSWtB8W-v9qcl2cyGMSpn2AwDRJmSP688PSURA_5M8jugpo1q6sPmHesQNaUCUe_NBmctaT01mAUW00g1Ld4DdZfVS4B6npaNYMwE2_adkLfi9ISjm_MAXoq6vz5qk0pWCkvRT6xq_oScD7619GpBVDwTjOQgWM_ikS6yJCR4m8MLqunSiRpoNzTBUbAqGGiwdM6MEvT-zCCs-OerHPASsDaI1hQg32fFKPXiOojRCPVyq2cCxSzjeOJ" alt="บุกคางคกและพืชพรรณพื้นป่าแม่วาง" class="w-full h-44 object-cover">
+            <div class="p-gutter-lg flex flex-col gap-gutter-md">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <h3 class="font-title text-title-lg text-accent-lime" data-design-text-token="title-lg">บุกคางคก • ต้นไทร • ปูเจ้าพ่อหลวง</h3>
+                <span class="px-2.5 py-0.5 rounded-full bg-forest-emerald text-leaf-tint font-label text-label-sm" data-design-text-token="label-sm">ระบบนิเวศ</span>
+              </div>
+              <p class="font-body text-body-md text-leaf-tint" data-design-text-token="body-md">
+                เรียนรู้ความสัมพันธ์ระหว่างพืชเจ้าบ้าน สัตว์เฉพาะถิ่น และตัวชี้วัดความสมบูรณ์ของผืนป่าตลอดสองข้างทาง
+              </p>
+              <div class="grid grid-cols-2 gap-gutter-sm pt-2 border-t border-forest-emerald/50">
+                <div class="flex items-center gap-gutter-xs">
+                  <span class="material-symbols-outlined text-accent-lime text-title-md" aria-hidden="true">eco</span>
+                  <span class="font-label text-label-sm text-cream-mist" data-design-text-token="label-sm">ต้นไทร (Keystone)</span>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <span class="material-symbols-outlined text-accent-lime text-title-md" aria-hidden="true">pest_control</span>
+                  <span class="font-label text-label-sm text-cream-mist" data-design-text-token="label-sm">หอยทากต้นไม้</span>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <span class="material-symbols-outlined text-accent-lime text-title-md" aria-hidden="true">water</span>
+                  <span class="font-label text-label-sm text-cream-mist" data-design-text-token="label-sm">ตาน้ำต้นลำธาร</span>
+                </div>
+                <div class="flex items-center gap-gutter-xs">
+                  <span class="material-symbols-outlined text-accent-lime text-title-md" aria-hidden="true">flutter_dash</span>
+                  <span class="font-label text-label-sm text-cream-mist" data-design-text-token="label-sm">นกกางเขนดง</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Classroom & Wood Strip CTA -->
+    <section class="relative overflow-hidden bg-wood-warm text-cream-mist py-gutter-xl">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrDt7QGmyGktq94yCjU4QwkAsyUlyKO0knoZuxGyWzHua3Mi8Ido8IgWcKOgbjUZplDC5HB3ZXBvbxeLqNU3h82AjvOtKBXqDTyJ2Ioy5IBHrrbFKfcDWJgFXb2kpenwAV-lrAyKt0k7Ap_loUXsvAln1j3KjzKU75FMDfXbt5heotfoBte-nVG3ERLkcq3j3S2O3UwJriZ3fZjsp9QgP-QcEU7iymy78ieT3tgqg_0TLhJc0pIIF9_daf-g0z-6" alt="พื้นผิวไม้ธรรมชาติและใบไม้" class="absolute inset-0 w-full h-full object-cover opacity-35">
+      <div class="absolute inset-0 bg-forest-night/65"></div>
+      <div class="relative max-w-7xl mx-auto px-gutter-xl flex items-center justify-between gap-gutter-xl">
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 class="font-headline text-headline-md text-cream-mist" data-design-text-token="headline-md">พร้อมเข้าป่าอย่างปลอดภัยแล้วหรือยัง?</h2>
+          <p class="font-body text-body-md text-leaf-tint" data-design-text-token="body-md">
+            อ่านคู่มือเตรียมอุปกรณ์ การปฐมพยาบาล และทักษะการดำรงชีพในป่าก่อนออกเดินทาง
+          </p>
+        </div>
+        <a href="../classroom-guide-desktop/ClassroomGuideDesktop.html" class="inline-flex items-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-cream-mist text-forest-night font-label text-label-lg hover:bg-leaf-tint transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">backpack</span>
+          <span data-design-text-token="label-lg">ไปที่คู่มือห้องเรียน</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <!-- Shared Desktop Footer -->
+  <footer class="bg-forest-night text-leaf-tint border-t border-forest-emerald/40 py-gutter-lg">
+    <div class="max-w-7xl mx-auto px-gutter-xl flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-accent-lime text-title-lg" aria-hidden="true">forest</span>
+        <span class="font-body text-body-md text-cream-mist" data-design-text-token="body-md">
+          ห้องเรียนรู้การท่องเที่ยวเชิงนิเวศ “ฅนเดินป่า” อุทยานแห่งชาติแม่วาง
+        </span>
+      </div>
+      <div class="flex items-center gap-gutter-lg font-body text-label-sm text-leaf-tint">
+        <span data-design-text-token="label-sm">หมู่ 7 ต.สันติสุข อ.ดอยหล่อ จ.เชียงใหม่ 50160</span>
+        <span class="font-mono text-mono-md text-accent-lime tabular-nums" data-design-text-token="mono-md">โทร. 053 106 759</span>
+      </div>
+    </div>
+  </footer>
+
+
+
+</body></html>
+
+<!-- หน้าหลักและภาพรวมเส้นทาง (Mobile) -->
+<!DOCTYPE html><html lang="th"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ฅนเดินป่า แม่วาง — หน้าหลัก (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent-lime': '#E3EF26',
+        'leaf-tint': '#E2FBCE',
+        'cream-mist': '#FFFDEE',
+        'forest-emerald': '#076653',
+        'forest-deep': '#0C342C',
+        'forest-night': '#06231D',
+        'wood-warm': '#805533',
+        'success': '#1E7A4C',
+        'warning': '#B45309',
+        'light-primary': '#004C3D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#076653',
+        'light-on-primary-container': '#E2FBCE',
+        'light-secondary': '#805533',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE3',
+        'light-on-secondary-container': '#4A280A',
+        'light-tertiary': '#424600',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E3EF26',
+        'light-on-tertiary-container': '#1B1D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F1',
+        'light-on-background': '#1B1C17',
+        'light-surface': '#FBF9F1',
+        'light-surface-dim': '#DCDAD2',
+        'light-surface-bright': '#FFFDEE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6F4EC',
+        'light-surface-container': '#F0EEE6',
+        'light-surface-container-high': '#EAE8E0',
+        'light-surface-container-highest': '#E4E3DB',
+        'light-on-surface': '#1B1C17',
+        'light-surface-variant': '#DAE5DF',
+        'light-on-surface-variant': '#3F4945',
+        'light-outline': '#6F7975',
+        'light-outline-variant': '#BEC9C4',
+        'light-inverse-surface': '#0C342C',
+        'light-inverse-on-surface': '#F3F1E9',
+        'light-inverse-primary': '#87D5BE',
+        'light-shadow': '#06231D',
+        'light-scrim': '#06231D',
+        'dark-primary': '#87D5BE',
+        'dark-on-primary': '#00382C',
+        'dark-primary-container': '#076653',
+        'dark-on-primary-container': '#92E1C9',
+        'dark-secondary': '#F4BB92',
+        'dark-on-secondary': '#4A280A',
+        'dark-secondary-container': '#653D1E',
+        'dark-on-secondary-container': '#FFDCC5',
+        'dark-tertiary': '#C5D000',
+        'dark-on-tertiary': '#303300',
+        'dark-tertiary-container': '#595E00',
+        'dark-on-tertiary-container': '#EFFB35',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#06231D',
+        'dark-on-background': '#E4E3DB',
+        'dark-surface': '#0C342C',
+        'dark-surface-dim': '#06231D',
+        'dark-surface-bright': '#18493E',
+        'dark-surface-container-lowest': '#06231D',
+        'dark-surface-container-low': '#0C342C',
+        'dark-surface-container': '#123F36',
+        'dark-surface-container-high': '#18493E',
+        'dark-surface-container-highest': '#205549',
+        'dark-on-surface': '#F3F1E9',
+        'dark-surface-variant': '#3F4945',
+        'dark-on-surface-variant': '#BEC9C4',
+        'dark-outline': '#88938E',
+        'dark-outline-variant': '#3F4945',
+        'dark-inverse-surface': '#FBF9F1',
+        'dark-inverse-on-surface': '#1B1C17',
+        'dark-inverse-primary': '#076653',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Anuphan"', 'sans-serif'],
+        'headline': ['"Anuphan"', 'sans-serif'],
+        'title': ['"Anuphan"', 'sans-serif'],
+        'body': ['"Noto Sans Thai"', 'sans-serif'],
+        'label': ['"Noto Sans Thai"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '58px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.25px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '280ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@500&amp;family=Noto+Sans+Thai:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body min-h-[884px] flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <!-- Shared Mobile Top Header -->
+  <header class="sticky top-0 z-30 bg-forest-night text-cream-mist border-b border-forest-emerald/40 px-gutter-md h-16 flex items-center justify-between gap-gutter-sm">
+    <a href="../home-mobile/HomeMobile.html" class="flex items-center gap-gutter-sm">
+      <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-forest-emerald text-accent-lime">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">forest</span>
+      </span>
+      <div class="flex flex-col">
+        <span class="font-headline text-title-md text-cream-mist" data-design-text-token="title-md">ฅนเดินป่า</span>
+        <span class="font-body text-label-sm text-leaf-tint" data-design-text-token="label-sm">อุทยานแห่งชาติแม่วาง</span>
+      </div>
+    </a>
+
+    <!-- COMPONENT: badge-status -->
+    <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-leaf-tint text-forest-night font-label text-label-sm">
+      <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+      <span data-design-text-token="label-sm">เปิดปกติ</span>
+    </span>
+  </header>
+
+  <main class="flex-1 pb-24 flex flex-col gap-gutter-lg">
+    <!-- Mobile Hero Banner -->
+    <section class="relative overflow-hidden bg-forest-night px-gutter-md py-gutter-xl">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrAX8tacxyHanvocjIrKnNa_s_w6ze8BtxuhrWKAgrI3zZTe3MLDhoD9P4pAy2ePjiX35ZTVbf6JMor-0BZdK1PQqVe24N_WyKZudQh0zBRuGEIeO2RqYywXXDIhss4xHpeg67gfcU-FMax19Q0_uDZgTMS5-2tJNyOUlAKYKxTGorZ2yavNxJ_TynclYNDeRWBplc8yxYklBSfxwAandWcxx7OzmUptHzyPoR7QUK8tta1gE27hspB4HrbNXA" alt="ป่าไม้อุทยานแห่งชาติแม่วาง" class="absolute inset-0 w-full h-full object-cover opacity-50">
+      <div class="absolute inset-0 bg-gradient-to-t from-forest-night via-forest-deep/80 to-forest-night/50"></div>
+
+      <div class="relative flex flex-col gap-gutter-md">
+        <span class="font-label text-label-sm text-accent-lime" data-design-text-token="label-sm">ห้องเรียนรู้การท่องเที่ยวเชิงนิเวศ</span>
+        <h1 class="font-display text-display-lg-mobile text-cream-mist text-balance" data-design-text-token="display-lg-mobile">
+          สำรวจป่าแม่วางไปกับ “ฅนเดินป่า”
+        </h1>
+        <p class="font-body text-body-md text-leaf-tint text-pretty" data-design-text-token="body-md">
+          สัมผัสเส้นทางเดินป่าน้ำตกม่านฟ้า ดอยต๊อด และเรียนรู้ระบบนิเวศผืนป่าอย่างยั่งยืน
+        </p>
+
+        <div class="flex flex-col gap-gutter-sm pt-1">
+          <!-- COMPONENT: button-with-icon -->
+          <a href="../trail-booking-mobile/TrailBookingMobile.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm w-full py-3 rounded-full bg-accent-lime text-forest-night font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">hiking</span>
+            <span data-design-text-token="label-lg">จองเส้นทางเดินป่า</span>
+          </a>
+          <a href="../classroom-guide-mobile/ClassroomGuideMobile.html" class="inline-flex items-center justify-center gap-gutter-sm w-full py-3 rounded-full bg-forest-deep/90 text-cream-mist border border-leaf-tint/40 font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu_book</span>
+            <span data-design-text-token="label-lg">เปิดคู่มือเตรียมตัว</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Park Quick Stats -->
+    <section class="px-gutter-md grid grid-cols-3 gap-gutter-sm">
+      <div class="rounded-md bg-forest-deep text-cream-mist p-3 flex flex-col gap-0.5">
+        <span class="font-headline text-title-md text-accent-lime tabular-nums" data-design-text-token="title-md">119.6</span>
+        <span class="font-body text-label-sm text-leaf-tint" data-design-text-token="label-sm">ตร.กม.</span>
+      </div>
+      <div class="rounded-md bg-forest-deep text-cream-mist p-3 flex flex-col gap-0.5">
+        <span class="font-headline text-title-md text-cream-mist tabular-nums" data-design-text-token="title-md">2 เส้น</span>
+        <span class="font-body text-label-sm text-leaf-tint" data-design-text-token="label-sm">เดินป่าไกล</span>
+      </div>
+      <div class="rounded-md bg-forest-deep text-cream-mist p-3 flex flex-col gap-0.5">
+        <span class="font-headline text-title-md text-cream-mist tabular-nums" data-design-text-token="title-md">2 เส้น</span>
+        <span class="font-body text-label-sm text-leaf-tint" data-design-text-token="label-sm">ศึกษาธรรมชาติ</span>
+      </div>
+    </section>
+
+    <!-- Trails List -->
+    <section class="px-gutter-md flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between">
+        <h2 class="font-headline text-headline-lg-mobile text-light-on-surface" data-design-text-token="headline-lg-mobile">เส้นทางเดินป่าแนะนำ</h2>
+      </div>
+
+      <!-- Trail 1 -->
+      <article class="rounded-lg bg-forest-deep text-cream-mist overflow-hidden shadow-md flex flex-col">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDAEFS2qsxEk1THALpoTFhT5ZAUFNP6uTb2Ivx--g1cv3QxuOHc17zAV2aWb1brRdC865GmsVzLdegDCdxb6zKYWmV-bqhWldWDLld8DZWeKVJPnnGtT13ICJS419ufmmW-sDPKcY9RMiOXSsRvQSMSrnlsGv_MTsn_EwAw6C9ALwtTooQi-jG-5iDfzGVVkphHcrpazNGxYXWyhY5nBDXLngr7yqRkkfkV3RuSqlNED8FwoQEvh_k3OFHdisWI5HJOeQ" alt="เส้นทางเดินป่าน้ำตกม่านฟ้า" class="w-full h-44 object-cover">
+        <div class="p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <h3 class="font-title text-title-lg text-cream-mist" data-design-text-token="title-lg">น้ำตกม่านฟ้า</h3>
+            <span class="px-2.5 py-0.5 rounded-full bg-accent-lime text-forest-night font-label text-label-sm" data-design-text-token="label-sm">ปานกลาง</span>
+          </div>
+          <p class="font-mono text-mono-md text-accent-lime tabular-nums" data-design-text-token="mono-md">8.79 กม. • 3.5–4 ชม. • เริ่มฝายแม่ตืน</p>
+          <p class="font-body text-body-md text-leaf-tint" data-design-text-token="body-md">
+            เดินผ่านป่าเต็งรังและลำธารใส ชมบุกคางคก ต้นไทร และปูเจ้าพ่อหลวง
+          </p>
+          <a href="../trail-booking-mobile/TrailBookingMobile.html" class="mt-1 inline-flex items-center justify-center w-full py-2.5 rounded-full bg-accent-lime text-forest-night font-label text-label-lg">
+            <span data-design-text-token="label-lg">จองเส้นทางน้ำตกม่านฟ้า</span>
+          </a>
+        </div>
+      </article>
+
+      <!-- Trail 2 -->
+      <article class="rounded-lg bg-forest-deep text-cream-mist overflow-hidden shadow-md flex flex-col">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAtPeoLPGb39Q0N2b4qacqg7a3pnsIBpluhqXN-WKb8bI85l-mRqGYO2VNpbpsedSB1w8geTRO8peraOl2xf-ld6qBYKXxiLee1b_U2zk_yL1gLAG8So9jIVB1ED4SnEgjfthFpei38p7txlz692Ymei-pyAbxszk7N-eHZc3wAOq3Bu-A9c_1ftLeKXc9XYh7PkFLUhuL85JCUPLTMFh0yfTT8ATIrXxStLkDPIN1BZvt_E-M30YJMv8R0CO4" alt="เส้นทางเดินป่าดอยต๊อด" class="w-full h-44 object-cover">
+        <div class="p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <h3 class="font-title text-title-lg text-cream-mist" data-design-text-token="title-lg">ยอดดอยต๊อด</h3>
+            <span class="px-2.5 py-0.5 rounded-full bg-leaf-tint text-forest-night font-label text-label-sm" data-design-text-token="label-sm">ปานกลาง</span>
+          </div>
+          <p class="font-mono text-mono-md text-accent-lime tabular-nums" data-design-text-token="mono-md">12.54 กม. • 5–6 ชม. • เริ่ม มว.1 ห้วยต้นตึง</p>
+          <p class="font-body text-body-md text-leaf-tint" data-design-text-token="body-md">
+            ชมหน้าผาตะกอนโบราณ 3–5 ล้านปี ชาฤๅษี และนกกางเขนดง
+          </p>
+          <a href="../trail-booking-mobile/TrailBookingMobile.html" class="mt-1 inline-flex items-center justify-center w-full py-2.5 rounded-full bg-leaf-tint text-forest-night font-label text-label-lg">
+            <span data-design-text-token="label-lg">จองเส้นทางดอยต๊อด</span>
+          </a>
+        </div>
+      </article>
+    </section>
+
+    <!-- Map Preview -->
+    <section class="px-gutter-md flex flex-col gap-gutter-sm">
+      <h2 class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">แผนที่เส้นทางเดินป่า</h2>
+      <div class="rounded-lg overflow-hidden border border-light-outline-variant/60 bg-cream-mist">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAJjWSz6l7T0l8MWHcVxOvpKHD0WQulyoISNQUAVWzVvPFXZzu3d1C2GpFi-s9-lvzY0ZoI2aSaRgpInIZGyVZRbzeQ68mFDtwVXyn4yc-Sz0aum1o3z4VGri1r-dtHPr0-5ACTEPNkubeOpclemDooQunu7sZ2nCLzoFQwjwpLK0gl8PKle16Ja6Z1dJu7HjHQQt4VLeE1eHT4goXhyzpJXVSJpk1CPhvof4yE_H8JKbxB-BHOJteoGME" alt="แผนที่เส้นทางเดินป่าแม่วาง" class="w-full h-48 object-cover">
+        <div class="p-3 bg-light-surface-container-low flex items-center justify-between">
+          <span class="font-body text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">ครอบคลุม ผาช่อ • กิ่วเสือเต้น • ม่านฟ้า • ดอยต๊อด</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Shared Mobile Bottom Navigation -->
+  <nav aria-label="เมนูหลักมือถือ" class="fixed bottom-0 inset-x-0 z-30 bg-forest-night text-leaf-tint border-t border-forest-emerald/40 h-16 px-gutter-md grid grid-cols-3 items-center">
+    <a href="../home-mobile/HomeMobile.html" class="flex flex-col items-center justify-center gap-0.5 text-accent-lime">
+      <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+      <span class="font-label text-label-sm" data-design-text-token="label-sm">หน้าหลัก</span>
+    </a>
+    <a href="../classroom-guide-mobile/ClassroomGuideMobile.html" class="flex flex-col items-center justify-center gap-0.5 text-leaf-tint">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu_book</span>
+      <span class="font-label text-label-sm" data-design-text-token="label-sm">คู่มือ</span>
+    </a>
+    <a href="../trail-booking-mobile/TrailBookingMobile.html" class="flex flex-col items-center justify-center gap-0.5 text-leaf-tint">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">calendar_month</span>
+      <span class="font-label text-label-sm" data-design-text-token="label-sm">จองเส้นทาง</span>
+    </a>
+  </nav>
+
+
+
+</body></html>
+
+<!-- คู่มือเตรียมตัวและดำรงชีพในป่า (Desktop) -->
+<!DOCTYPE html><html lang="th"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>คู่มือเตรียมตัวและดำรงชีพในป่า — ฅนเดินป่า แม่วาง</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent-lime': '#E3EF26',
+        'leaf-tint': '#E2FBCE',
+        'cream-mist': '#FFFDEE',
+        'forest-emerald': '#076653',
+        'forest-deep': '#0C342C',
+        'forest-night': '#06231D',
+        'wood-warm': '#805533',
+        'success': '#1E7A4C',
+        'warning': '#B45309',
+        'light-primary': '#004C3D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#076653',
+        'light-on-primary-container': '#E2FBCE',
+        'light-secondary': '#805533',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE3',
+        'light-on-secondary-container': '#4A280A',
+        'light-tertiary': '#424600',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E3EF26',
+        'light-on-tertiary-container': '#1B1D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F1',
+        'light-on-background': '#1B1C17',
+        'light-surface': '#FBF9F1',
+        'light-surface-dim': '#DCDAD2',
+        'light-surface-bright': '#FFFDEE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6F4EC',
+        'light-surface-container': '#F0EEE6',
+        'light-surface-container-high': '#EAE8E0',
+        'light-surface-container-highest': '#E4E3DB',
+        'light-on-surface': '#1B1C17',
+        'light-surface-variant': '#DAE5DF',
+        'light-on-surface-variant': '#3F4945',
+        'light-outline': '#6F7975',
+        'light-outline-variant': '#BEC9C4',
+        'light-inverse-surface': '#0C342C',
+        'light-inverse-on-surface': '#F3F1E9',
+        'light-inverse-primary': '#87D5BE',
+        'light-shadow': '#06231D',
+        'light-scrim': '#06231D',
+        'dark-primary': '#87D5BE',
+        'dark-on-primary': '#00382C',
+        'dark-primary-container': '#076653',
+        'dark-on-primary-container': '#92E1C9',
+        'dark-secondary': '#F4BB92',
+        'dark-on-secondary': '#4A280A',
+        'dark-secondary-container': '#653D1E',
+        'dark-on-secondary-container': '#FFDCC5',
+        'dark-tertiary': '#C5D000',
+        'dark-on-tertiary': '#303300',
+        'dark-tertiary-container': '#595E00',
+        'dark-on-tertiary-container': '#EFFB35',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#06231D',
+        'dark-on-background': '#E4E3DB',
+        'dark-surface': '#0C342C',
+        'dark-surface-dim': '#06231D',
+        'dark-surface-bright': '#18493E',
+        'dark-surface-container-lowest': '#06231D',
+        'dark-surface-container-low': '#0C342C',
+        'dark-surface-container': '#123F36',
+        'dark-surface-container-high': '#18493E',
+        'dark-surface-container-highest': '#205549',
+        'dark-on-surface': '#F3F1E9',
+        'dark-surface-variant': '#3F4945',
+        'dark-on-surface-variant': '#BEC9C4',
+        'dark-outline': '#88938E',
+        'dark-outline-variant': '#3F4945',
+        'dark-inverse-surface': '#FBF9F1',
+        'dark-inverse-on-surface': '#1B1C17',
+        'dark-inverse-primary': '#076653',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Anuphan"', 'sans-serif'],
+        'headline': ['"Anuphan"', 'sans-serif'],
+        'title': ['"Anuphan"', 'sans-serif'],
+        'body': ['"Noto Sans Thai"', 'sans-serif'],
+        'label': ['"Noto Sans Thai"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '58px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.25px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '280ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@500&amp;family=Noto+Sans+Thai:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Shared Desktop App Shell Header -->
+  <header class="sticky top-0 z-30 bg-forest-night text-cream-mist border-b border-forest-emerald/40">
+    <div class="max-w-7xl mx-auto px-gutter-xl h-20 flex items-center justify-between gap-gutter-lg">
+      <a href="../home-desktop/HomeDesktop.html" class="flex items-center gap-gutter-sm">
+        <span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-forest-emerald text-accent-lime">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">forest</span>
+        </span>
+        <div class="flex flex-col">
+          <span class="font-headline text-title-lg text-cream-mist" data-design-text-token="title-lg">ฅนเดินป่า</span>
+          <span class="font-body text-label-sm text-leaf-tint" data-design-text-token="label-sm">อุทยานแห่งชาติแม่วาง</span>
+        </div>
+      </a>
+
+      <nav aria-label="เมนูหลัก" class="flex items-center gap-gutter-lg">
+        <a href="../home-desktop/HomeDesktop.html" class="font-label text-label-lg text-leaf-tint hover:text-cream-mist py-1 transition-colors duration-state-change" data-design-text-token="label-lg">หน้าหลัก</a>
+        <a href="../classroom-guide-desktop/ClassroomGuideDesktop.html" class="font-label text-label-lg text-accent-lime border-b-2 border-accent-lime py-1" data-design-text-token="label-lg">คู่มือห้องเรียน</a>
+        <a href="../trail-booking-desktop/TrailBookingDesktop.html" class="font-label text-label-lg text-leaf-tint hover:text-cream-mist py-1 transition-colors duration-state-change" data-design-text-token="label-lg">จองเส้นทาง</a>
+      </nav>
+
+      <!-- COMPONENT: button-with-icon -->
+      <a href="../trail-booking-desktop/TrailBookingDesktop.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-accent-lime text-forest-night font-label text-label-lg hover:bg-leaf-tint transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">hiking</span>
+        <span data-design-text-token="label-lg">จองเส้นทางเดินป่า</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="flex-1">
+    <!-- Guide Header Banner with Teak Wood & Gear Photo -->
+    <section class="relative overflow-hidden bg-forest-night">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrCz4-6rnG2wO2_YT8C47yK3PhZciGQsnu9xkGR3caITvwtfXnQqrchvIdgSDlEkgxCbDviKmbA5eghwltxLdbEbGasIbzBkos5VIvNLcvGB4O_hXs92YevjnIlP3b1VfG7B2oLUF6i_5OLsIgsprQXXO7piYG80Aa-slQ7JEzj7aM0fNVLCDeyEof0RqAkzin787D-JMdfjdom9ICA3sf-ssNnafmNh3LODeCN4kIwzJzTLh4fBJ5O9PYPZcwTFI1aV" alt="อุปกรณ์เดินป่าและปฐมพยาบาลบนโต๊ะไม้ธรรมชาติ" class="absolute inset-0 w-full h-full object-cover opacity-45">
+      <div class="absolute inset-0 bg-gradient-to-r from-forest-night via-forest-deep/85 to-forest-night/60"></div>
+
+      <div class="relative max-w-7xl mx-auto px-gutter-xl py-section flex flex-col gap-gutter-md">
+        <span class="inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-leaf-tint text-forest-night font-label text-label-sm w-fit" data-design-text-token="label-sm">
+          คู่มือห้องเรียนธรรมชาติ
+        </span>
+        <h1 class="font-headline text-headline-lg text-cream-mist text-balance" data-design-text-token="headline-lg">
+          การเตรียมตัว ปฐมพยาบาล และดำรงชีพในป่า
+        </h1>
+        <p class="font-body text-body-lg text-leaf-tint max-w-prose text-pretty" data-design-text-token="body-lg">
+          ความรู้พื้นฐานสำหรับนักเดินป่าทุกคนก่อนเข้าสู่เส้นทางน้ำตกม่านฟ้าและดอยต๊อด เพื่อให้การเดินทางปลอดภัยและไม่ทิ้งร่องรอยไว้ในผืนป่า
+        </p>
+      </div>
+    </section>
+
+    <!-- Interactive Tabs Section -->
+    <section class="py-section bg-light-surface-container-low">
+      <div class="max-w-7xl mx-auto px-gutter-xl flex flex-col gap-gutter-xl">
+        <!-- COMPONENT: tabs-with-icon -->
+        <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" class="flex flex-col gap-gutter-xl">
+          <div role="tablist" aria-label="หมวดคู่มือห้องเรียน" class="inline-flex flex-wrap gap-gutter-xs p-1.5 rounded-full bg-light-surface-container-high w-fit border border-light-outline-variant/40">
+            <button role="tab" id="tab-prep" aria-selected="true" aria-controls="panel-prep" tabindex="0" onclick="switchGuideTab(&#39;prep&#39;)" class="guide-tab inline-flex items-center gap-gutter-xs px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">backpack</span>
+              <span data-design-text-token="label-lg">การเตรียมตัวและอุปกรณ์</span>
+            </button>
+            <button role="tab" id="tab-firstaid" aria-selected="false" aria-controls="panel-firstaid" tabindex="-1" onclick="switchGuideTab(&#39;firstaid&#39;)" class="guide-tab inline-flex items-center gap-gutter-xs px-gutter-lg py-2.5 rounded-full text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">medical_services</span>
+              <span data-design-text-token="label-lg">การปฐมพยาบาลเบื้องต้น</span>
+            </button>
+            <button role="tab" id="tab-survival" aria-selected="false" aria-controls="panel-survival" tabindex="-1" onclick="switchGuideTab(&#39;survival&#39;)" class="guide-tab inline-flex items-center gap-gutter-xs px-gutter-lg py-2.5 rounded-full text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">explore</span>
+              <span data-design-text-token="label-lg">การดำรงชีพในป่า</span>
+            </button>
+          </div>
+
+          <!-- Panel 1: Preparation & Gear -->
+          <div role="tabpanel" id="panel-prep" aria-labelledby="tab-prep" tabindex="0" class="guide-panel grid grid-cols-12 gap-gutter-lg items-start">
+            <div class="col-span-7 grid grid-cols-1 gap-gutter-md">
+              <article class="rounded-xl bg-light-surface-container-lowest p-gutter-lg border border-light-outline-variant/50 flex items-start gap-gutter-md">
+                <span class="inline-flex items-center justify-center w-12 h-12 rounded-md bg-leaf-tint text-forest-night shrink-0">
+                  <span class="material-symbols-outlined text-headline-md" aria-hidden="true">water_bottle</span>
+                </span>
+                <div class="flex flex-col gap-gutter-xs">
+                  <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">1. น้ำดื่มและอาหารกลางวันแบบไร้ขยะ</h2>
+                  <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                    เตรียมน้ำดื่มอย่างน้อย 1–2 ลิตรต่อคนในกระติกพกพาที่ใช้ซ้ำได้ และเตรียมอาหารกลางวันสำหรับรับประทานที่จุดพักน้ำตกม่านฟ้าหรือดอยต๊อดโดยลดบรรจุภัณฑ์พลาสติก
+                  </p>
+                </div>
+              </article>
+
+              <article class="rounded-xl bg-light-surface-container-lowest p-gutter-lg border border-light-outline-variant/50 flex items-start gap-gutter-md">
+                <span class="inline-flex items-center justify-center w-12 h-12 rounded-md bg-light-secondary-container text-wood-warm shrink-0">
+                  <span class="material-symbols-outlined text-headline-md" aria-hidden="true">steps</span>
+                </span>
+                <div class="flex flex-col gap-gutter-xs">
+                  <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">2. รองเท้าและเครื่องแต่งกายที่เหมาะสม</h2>
+                  <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                    สวมรองเท้าเดินป่าหรือรองเท้าหุ้มส้นที่มีดอกยางยึดเกาะดี เสื้อผ้าแขนยาวระบายอากาศได้ดี เพื่อป้องกันกิ่งไม้ แมลง และทางชันสลับลำธาร
+                  </p>
+                </div>
+              </article>
+
+              <article class="rounded-xl bg-light-surface-container-lowest p-gutter-lg border border-light-outline-variant/50 flex items-start gap-gutter-md">
+                <span class="inline-flex items-center justify-center w-12 h-12 rounded-md bg-leaf-tint text-forest-night shrink-0">
+                  <span class="material-symbols-outlined text-headline-md" aria-hidden="true">compost</span>
+                </span>
+                <div class="flex flex-col gap-gutter-xs">
+                  <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">3. ข้อปฏิบัติ “นำขึ้นเท่าไร นำลงเท่านั้น”</h2>
+                  <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                    เดินตามเส้นทางที่กำหนด ไม่ส่งเสียงดังรบกวนสัตว์ป่า ไม่เก็บหรือเคลื่อนย้ายพืชพรรณ หอยทากต้นไม้ และนำขยะทุกชิ้นกลับออกมา
+                  </p>
+                </div>
+              </article>
+            </div>
+
+            <!-- Checklist Wood/Forest Sidebar Card -->
+            <aside class="col-span-5 rounded-xl bg-forest-deep text-cream-mist p-gutter-xl flex flex-col gap-gutter-md shadow-md">
+              <div class="flex items-center justify-between">
+                <h3 class="font-title text-title-lg text-accent-lime" data-design-text-token="title-lg">เช็กลิสต์ก่อนออกเดิน</h3>
+                <span class="material-symbols-outlined text-accent-lime text-headline-md" aria-hidden="true">checklist</span>
+              </div>
+              <ul class="flex flex-col gap-gutter-sm font-body text-body-md text-leaf-tint">
+                <li class="flex items-center gap-gutter-sm"><span class="material-symbols-outlined text-accent-lime text-title-md" aria-hidden="true">check_circle</span> น้ำดื่ม 1–2 ลิตร + เกลือแร่</li>
+                <li class="flex items-center gap-gutter-sm"><span class="material-symbols-outlined text-accent-lime text-title-md" aria-hidden="true">check_circle</span> รองเท้าเดินป่าหุ้มส้น</li>
+                <li class="flex items-center gap-gutter-sm"><span class="material-symbols-outlined text-accent-lime text-title-md" aria-hidden="true">check_circle</span> ชุดปฐมพยาบาลพกพา &amp; ยาประจำตัว</li>
+                <li class="flex items-center gap-gutter-sm"><span class="material-symbols-outlined text-accent-lime text-title-md" aria-hidden="true">check_circle</span> ถุงเก็บขยะส่วนตัว</li>
+                <li class="flex items-center gap-gutter-sm"><span class="material-symbols-outlined text-accent-lime text-title-md" aria-hidden="true">check_circle</span> เสื้อกันฝน / นกหวีดฉุกเฉิน</li>
+              </ul>
+              <a href="../trail-booking-desktop/TrailBookingDesktop.html" class="mt-2 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-accent-lime text-forest-night font-label text-label-lg hover:bg-leaf-tint transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">พร้อมแล้ว จองเส้นทางเลย</span>
+              </a>
+            </aside>
+          </div>
+
+          <!-- Panel 2: First Aid -->
+          <div role="tabpanel" id="panel-firstaid" aria-labelledby="tab-firstaid" tabindex="0" hidden class="guide-panel grid grid-cols-12 gap-gutter-lg items-start">
+            <div class="col-span-7 grid grid-cols-1 gap-gutter-md">
+              <article class="rounded-xl bg-light-surface-container-lowest p-gutter-lg border border-light-outline-variant/50 flex flex-col gap-gutter-xs">
+                <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">ตะคริวและข้อเท้าแพลง</h2>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                  หยุดพักในที่ร่ม ยืดกล้ามเนื้ออย่างช้าๆ ประคบเย็นด้วยน้ำจากลำธารหรือผ้าชุบน้ำ และพันผ้ายืดพยุงข้อเท้าก่อนเดินต่อ
+                </p>
+              </article>
+              <article class="rounded-xl bg-light-surface-container-lowest p-gutter-lg border border-light-outline-variant/50 flex flex-col gap-gutter-xs">
+                <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">แมลงสัตว์กัดต่อยและทากดูดเลือด</h2>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                  ล้างแผลด้วยน้ำสะอาด ซับเลือดให้แห้ง ไม่ดึงทากออกแรงๆ ให้ใช้สเปรย์กันทากหรือน้ำเกลือ หากมีอาการแพ้รุนแรงให้แจ้งเจ้าหน้าที่ทันที
+                </p>
+              </article>
+              <article class="rounded-xl bg-light-surface-container-lowest p-gutter-lg border border-light-outline-variant/50 flex flex-col gap-gutter-xs">
+                <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">ภาวะขาดน้ำและอ่อนเพลียจากความร้อน</h2>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                  จิบน้ำผสมเกลือแร่ทีละน้อย คลายกระดุมเสื้อผ้า พักในจุดที่มีอากาศถ่ายเทและร่มเงาไม้
+                </p>
+              </article>
+            </div>
+            <aside class="col-span-5 rounded-xl bg-forest-deep text-cream-mist p-gutter-xl flex flex-col gap-gutter-md">
+              <h3 class="font-title text-title-lg text-accent-lime" data-design-text-token="title-lg">ติดต่อฉุกเฉินอุทยานฯ</h3>
+              <p class="font-body text-body-md text-leaf-tint" data-design-text-token="body-md">หากเกิดอุบัติเหตุหรือพบสัตว์ป่าในระยะใกล้ โปรดติดต่อเจ้าหน้าที่ทันที</p>
+              <div class="rounded-lg bg-forest-night p-gutter-md flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-leaf-tint" data-design-text-token="label-sm">ศูนย์บริการอุทยานแห่งชาติแม่วาง</span>
+                <span class="font-mono text-headline-md text-accent-lime tabular-nums" data-design-text-token="headline-md">053 106 759</span>
+              </div>
+              <div class="rounded-lg bg-forest-night p-gutter-md flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-leaf-tint" data-design-text-token="label-sm">สายด่วนกรมอุทยานฯ (24 ชม.)</span>
+                <span class="font-mono text-headline-md text-cream-mist tabular-nums" data-design-text-token="headline-md">1362</span>
+              </div>
+            </aside>
+          </div>
+
+          <!-- Panel 3: Forest Survival -->
+          <div role="tabpanel" id="panel-survival" aria-labelledby="tab-survival" tabindex="0" hidden class="guide-panel grid grid-cols-3 gap-gutter-lg">
+            <article class="rounded-xl bg-light-surface-container-lowest p-gutter-lg border border-light-outline-variant/50 flex flex-col gap-gutter-sm">
+              <span class="material-symbols-outlined text-headline-md text-light-primary" aria-hidden="true">signpost</span>
+              <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">การสังเกตป้ายและพิกัด</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                จดจำพิกัดจุดเริ่มต้น (ฝายแม่ตืน / หน่วยพิทักษ์ มว.1) และเดินตามป้ายบอกทางสีเขียว-เหลือง หากพลัดหลงให้หยุดอยู่กับที่และเป่านกหวีดเป็นจังหวะ
+              </p>
+            </article>
+            <article class="rounded-xl bg-light-surface-container-lowest p-gutter-lg border border-light-outline-variant/50 flex flex-col gap-gutter-sm">
+              <span class="material-symbols-outlined text-headline-md text-light-primary" aria-hidden="true">water</span>
+              <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">ตาน้ำและลำห้วยธรรมชาติ</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                ตาน้ำคือจุดกำเนิดของลำห้วยที่มีน้ำใสไหลตลอดปี ห้ามใช้สบู่หรือสารเคมีลงในลำธารเพื่อรักษาความสะอาดให้สัตว์ป่าและชุมชนปลายน้ำ
+              </p>
+            </article>
+            <article class="rounded-xl bg-light-surface-container-lowest p-gutter-lg border border-light-outline-variant/50 flex flex-col gap-gutter-sm">
+              <span class="material-symbols-outlined text-headline-md text-wood-warm" aria-hidden="true">shield</span>
+              <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">การปฏิบัติเมื่อพบร่องรอยสัตว์ป่า</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                รักษาระยะห่าง ไม่เข้าใกล้หรือส่งเสียงดัง ถอยกลับอย่างสงบตามเส้นทางเดิม และแจ้งเจ้าหน้าที่หน่วยพิทักษ์เพื่อความปลอดภัย
+              </p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Shared Desktop Footer -->
+  <footer class="bg-forest-night text-leaf-tint border-t border-forest-emerald/40 py-gutter-lg">
+    <div class="max-w-7xl mx-auto px-gutter-xl flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-accent-lime text-title-lg" aria-hidden="true">forest</span>
+        <span class="font-body text-body-md text-cream-mist" data-design-text-token="body-md">
+          ห้องเรียนรู้การท่องเที่ยวเชิงนิเวศ “ฅนเดินป่า” อุทยานแห่งชาติแม่วาง
+        </span>
+      </div>
+      <div class="flex items-center gap-gutter-lg font-body text-label-sm text-leaf-tint">
+        <span data-design-text-token="label-sm">หมู่ 7 ต.สันติสุข อ.ดอยหล่อ จ.เชียงใหม่ 50160</span>
+        <span class="font-mono text-mono-md text-accent-lime tabular-nums" data-design-text-token="mono-md">โทร. 053 106 759</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    function switchGuideTab(id) {
+      var tabs = document.querySelectorAll('.guide-tab');
+      var panels = document.querySelectorAll('.guide-panel');
+      tabs.forEach(function (t) {
+        var active = t.id === 'tab-' + id;
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+        t.setAttribute('tabindex', active ? '0' : '-1');
+        if (active) {
+          t.classList.add('bg-light-primary', 'text-light-on-primary');
+          t.classList.remove('text-light-on-surface-variant');
+        } else {
+          t.classList.remove('bg-light-primary', 'text-light-on-primary');
+          t.classList.add('text-light-on-surface-variant');
+        }
+      });
+      panels.forEach(function (p) {
+        if (p.id === 'panel-' + id) {
+          p.removeAttribute('hidden');
+        } else {
+          p.setAttribute('hidden', '');
+        }
+      });
+    }
+  </script>
+
+
+</body></html>
+
+<!-- คู่มือเตรียมตัวและดำรงชีพในป่า (Mobile) -->
+<!DOCTYPE html><html lang="th"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>คู่มือห้องเรียน — ฅนเดินป่า แม่วาง (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent-lime': '#E3EF26',
+        'leaf-tint': '#E2FBCE',
+        'cream-mist': '#FFFDEE',
+        'forest-emerald': '#076653',
+        'forest-deep': '#0C342C',
+        'forest-night': '#06231D',
+        'wood-warm': '#805533',
+        'success': '#1E7A4C',
+        'warning': '#B45309',
+        'light-primary': '#004C3D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#076653',
+        'light-on-primary-container': '#E2FBCE',
+        'light-secondary': '#805533',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE3',
+        'light-on-secondary-container': '#4A280A',
+        'light-tertiary': '#424600',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E3EF26',
+        'light-on-tertiary-container': '#1B1D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F1',
+        'light-on-background': '#1B1C17',
+        'light-surface': '#FBF9F1',
+        'light-surface-dim': '#DCDAD2',
+        'light-surface-bright': '#FFFDEE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6F4EC',
+        'light-surface-container': '#F0EEE6',
+        'light-surface-container-high': '#EAE8E0',
+        'light-surface-container-highest': '#E4E3DB',
+        'light-on-surface': '#1B1C17',
+        'light-surface-variant': '#DAE5DF',
+        'light-on-surface-variant': '#3F4945',
+        'light-outline': '#6F7975',
+        'light-outline-variant': '#BEC9C4',
+        'light-inverse-surface': '#0C342C',
+        'light-inverse-on-surface': '#F3F1E9',
+        'light-inverse-primary': '#87D5BE',
+        'light-shadow': '#06231D',
+        'light-scrim': '#06231D',
+        'dark-primary': '#87D5BE',
+        'dark-on-primary': '#00382C',
+        'dark-primary-container': '#076653',
+        'dark-on-primary-container': '#92E1C9',
+        'dark-secondary': '#F4BB92',
+        'dark-on-secondary': '#4A280A',
+        'dark-secondary-container': '#653D1E',
+        'dark-on-secondary-container': '#FFDCC5',
+        'dark-tertiary': '#C5D000',
+        'dark-on-tertiary': '#303300',
+        'dark-tertiary-container': '#595E00',
+        'dark-on-tertiary-container': '#EFFB35',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#06231D',
+        'dark-on-background': '#E4E3DB',
+        'dark-surface': '#0C342C',
+        'dark-surface-dim': '#06231D',
+        'dark-surface-bright': '#18493E',
+        'dark-surface-container-lowest': '#06231D',
+        'dark-surface-container-low': '#0C342C',
+        'dark-surface-container': '#123F36',
+        'dark-surface-container-high': '#18493E',
+        'dark-surface-container-highest': '#205549',
+        'dark-on-surface': '#F3F1E9',
+        'dark-surface-variant': '#3F4945',
+        'dark-on-surface-variant': '#BEC9C4',
+        'dark-outline': '#88938E',
+        'dark-outline-variant': '#3F4945',
+        'dark-inverse-surface': '#FBF9F1',
+        'dark-inverse-on-surface': '#1B1C17',
+        'dark-inverse-primary': '#076653',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Anuphan"', 'sans-serif'],
+        'headline': ['"Anuphan"', 'sans-serif'],
+        'title': ['"Anuphan"', 'sans-serif'],
+        'body': ['"Noto Sans Thai"', 'sans-serif'],
+        'label': ['"Noto Sans Thai"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '58px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.25px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '280ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@500&amp;family=Noto+Sans+Thai:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body min-h-[884px] flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <!-- Shared Mobile Top Header -->
+  <header class="sticky top-0 z-30 bg-forest-night text-cream-mist border-b border-forest-emerald/40 px-gutter-md h-16 flex items-center justify-between gap-gutter-sm">
+    <a href="../home-mobile/HomeMobile.html" class="flex items-center gap-gutter-sm">
+      <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-forest-emerald text-accent-lime">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">forest</span>
+      </span>
+      <div class="flex flex-col">
+        <span class="font-headline text-title-md text-cream-mist" data-design-text-token="title-md">ฅนเดินป่า</span>
+        <span class="font-body text-label-sm text-leaf-tint" data-design-text-token="label-sm">อุทยานแห่งชาติแม่วาง</span>
+      </div>
+    </a>
+
+    <!-- COMPONENT: badge-status -->
+    <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-leaf-tint text-forest-night font-label text-label-sm">
+      <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+      <span data-design-text-token="label-sm">เปิดปกติ</span>
+    </span>
+  </header>
+
+  <main class="flex-1 pb-24 flex flex-col gap-gutter-lg">
+    <!-- Mobile Guide Banner -->
+    <section class="relative overflow-hidden bg-forest-night px-gutter-md py-gutter-lg">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrCz4-6rnG2wO2_YT8C47yK3PhZciGQsnu9xkGR3caITvwtfXnQqrchvIdgSDlEkgxCbDviKmbA5eghwltxLdbEbGasIbzBkos5VIvNLcvGB4O_hXs92YevjnIlP3b1VfG7B2oLUF6i_5OLsIgsprQXXO7piYG80Aa-slQ7JEzj7aM0fNVLCDeyEof0RqAkzin787D-JMdfjdom9ICA3sf-ssNnafmNh3LODeCN4kIwzJzTLh4fBJ5O9PYPZcwTFI1aV" alt="อุปกรณ์เดินป่าบนโต๊ะไม้" class="absolute inset-0 w-full h-full object-cover opacity-40">
+      <div class="absolute inset-0 bg-gradient-to-t from-forest-night via-forest-deep/80 to-forest-night/60"></div>
+      <div class="relative flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-accent-lime" data-design-text-token="label-sm">คู่มือห้องเรียนธรรมชาติ</span>
+        <h1 class="font-headline text-headline-lg-mobile text-cream-mist" data-design-text-token="headline-lg-mobile">
+          เตรียมตัว ปฐมพยาบาล และดำรงชีพในป่า
+        </h1>
+      </div>
+    </section>
+
+    <!-- Mobile Tabs -->
+    <section class="px-gutter-md flex flex-col gap-gutter-md">
+      <div role="tablist" aria-label="หมวดคู่มือ" class="grid grid-cols-3 gap-1 p-1 rounded-full bg-light-surface-container-high border border-light-outline-variant/40">
+        <button role="tab" id="m-tab-prep" aria-selected="true" onclick="switchMobileGuide(&#39;prep&#39;)" class="m-tab py-2 px-2 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">
+          <span data-design-text-token="label-sm">เตรียมตัว</span>
+        </button>
+        <button role="tab" id="m-tab-firstaid" aria-selected="false" onclick="switchMobileGuide(&#39;firstaid&#39;)" class="m-tab py-2 px-2 rounded-full text-light-on-surface-variant font-label text-label-sm">
+          <span data-design-text-token="label-sm">ปฐมพยาบาล</span>
+        </button>
+        <button role="tab" id="m-tab-survival" aria-selected="false" onclick="switchMobileGuide(&#39;survival&#39;)" class="m-tab py-2 px-2 rounded-full text-light-on-surface-variant font-label text-label-sm">
+          <span data-design-text-token="label-sm">ดำรงชีพ</span>
+        </button>
+      </div>
+
+      <!-- Panel 1 -->
+      <div id="m-panel-prep" class="m-panel flex flex-col gap-gutter-md">
+        <article class="rounded-lg bg-light-surface-container-lowest p-gutter-md border border-light-outline-variant/50 flex flex-col gap-gutter-xs">
+          <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">น้ำดื่มและอาหารกลางวัน</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+            พกน้ำดื่มอย่างน้อย 1–2 ลิตร และอาหารกลางวันแบบไร้พลาสติกสำหรับรับประทานที่น้ำตกม่านฟ้าหรือดอยต๊อด
+          </p>
+        </article>
+        <article class="rounded-lg bg-light-surface-container-lowest p-gutter-md border border-light-outline-variant/50 flex flex-col gap-gutter-xs">
+          <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">รองเท้าและการแต่งกาย</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+            สวมรองเท้าเดินป่าหุ้มส้นดอกยางยึดเกาะดี เสื้อแขนยาวระบายอากาศได้ดี
+          </p>
+        </article>
+        <div class="rounded-lg bg-forest-deep text-cream-mist p-gutter-md flex flex-col gap-gutter-sm">
+          <h3 class="font-title text-title-md text-accent-lime" data-design-text-token="title-md">เช็กลิสต์สำคัญ</h3>
+          <ul class="flex flex-col gap-1.5 font-body text-body-md text-leaf-tint">
+            <li>• น้ำดื่ม 1–2 ลิตร + เกลือแร่</li>
+            <li>• ชุดปฐมพยาบาลพกพา &amp; นกหวีด</li>
+            <li>• ถุงเก็บขยะนำกลับออกมาทุกชิ้น</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Panel 2 -->
+      <div id="m-panel-firstaid" hidden class="m-panel flex flex-col gap-gutter-md">
+        <article class="rounded-lg bg-light-surface-container-lowest p-gutter-md border border-light-outline-variant/50 flex flex-col gap-gutter-xs">
+          <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">ตะคริว / ข้อเท้าแพลง</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+            หยุดพักในร่ม ยืดกล้ามเนื้อช้าๆ ประคบเย็นด้วยน้ำลำธารและพันผ้ายืดพยุงข้อ
+          </p>
+        </article>
+        <article class="rounded-lg bg-light-surface-container-lowest p-gutter-md border border-light-outline-variant/50 flex flex-col gap-gutter-xs">
+          <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">เบอร์ฉุกเฉินอุทยานฯ</h2>
+          <p class="font-mono text-mono-md text-light-primary tabular-nums" data-design-text-token="mono-md">อุทยานฯ แม่วาง: 053 106 759 • สายด่วน 1362</p>
+        </article>
+      </div>
+
+      <!-- Panel 3 -->
+      <div id="m-panel-survival" hidden class="m-panel flex flex-col gap-gutter-md">
+        <article class="rounded-lg bg-light-surface-container-lowest p-gutter-md border border-light-outline-variant/50 flex flex-col gap-gutter-xs">
+          <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">การสังเกตป้ายและตาน้ำ</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+            เดินตามป้ายบอกทางสีเขียว-เหลือง ไม่ลงเล่นน้ำหรือใช้สบู่บริเวณตาน้ำต้นลำธาร และรักษาระยะห่างจากสัตว์ป่า
+          </p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Shared Mobile Bottom Navigation -->
+  <nav aria-label="เมนูหลักมือถือ" class="fixed bottom-0 inset-x-0 z-30 bg-forest-night text-leaf-tint border-t border-forest-emerald/40 h-16 px-gutter-md grid grid-cols-3 items-center">
+    <a href="../home-mobile/HomeMobile.html" class="flex flex-col items-center justify-center gap-0.5 text-leaf-tint">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+      <span class="font-label text-label-sm" data-design-text-token="label-sm">หน้าหลัก</span>
+    </a>
+    <a href="../classroom-guide-mobile/ClassroomGuideMobile.html" class="flex flex-col items-center justify-center gap-0.5 text-accent-lime">
+      <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">menu_book</span>
+      <span class="font-label text-label-sm" data-design-text-token="label-sm">คู่มือ</span>
+    </a>
+    <a href="../trail-booking-mobile/TrailBookingMobile.html" class="flex flex-col items-center justify-center gap-0.5 text-leaf-tint">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">calendar_month</span>
+      <span class="font-label text-label-sm" data-design-text-token="label-sm">จองเส้นทาง</span>
+    </a>
+  </nav>
+
+  <script>
+    function switchMobileGuide(id) {
+      document.querySelectorAll('.m-tab').forEach(function (t) {
+        var active = t.id === 'm-tab-' + id;
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+        if (active) {
+          t.classList.add('bg-light-primary', 'text-light-on-primary');
+          t.classList.remove('text-light-on-surface-variant');
+        } else {
+          t.classList.remove('bg-light-primary', 'text-light-on-primary');
+          t.classList.add('text-light-on-surface-variant');
+        }
+      });
+      document.querySelectorAll('.m-panel').forEach(function (p) {
+        if (p.id === 'm-panel-' + id) p.removeAttribute('hidden');
+        else p.setAttribute('hidden', '');
+      });
+    }
+  </script>
+
+
+</body></html>
+
+<!-- ระบบจองเส้นทางเดินป่า (Desktop) -->
+<!DOCTYPE html><html lang="th"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบจองเส้นทางเดินป่า — ฅนเดินป่า แม่วาง</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent-lime': '#E3EF26',
+        'leaf-tint': '#E2FBCE',
+        'cream-mist': '#FFFDEE',
+        'forest-emerald': '#076653',
+        'forest-deep': '#0C342C',
+        'forest-night': '#06231D',
+        'wood-warm': '#805533',
+        'success': '#1E7A4C',
+        'warning': '#B45309',
+        'light-primary': '#004C3D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#076653',
+        'light-on-primary-container': '#E2FBCE',
+        'light-secondary': '#805533',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE3',
+        'light-on-secondary-container': '#4A280A',
+        'light-tertiary': '#424600',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E3EF26',
+        'light-on-tertiary-container': '#1B1D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F1',
+        'light-on-background': '#1B1C17',
+        'light-surface': '#FBF9F1',
+        'light-surface-dim': '#DCDAD2',
+        'light-surface-bright': '#FFFDEE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6F4EC',
+        'light-surface-container': '#F0EEE6',
+        'light-surface-container-high': '#EAE8E0',
+        'light-surface-container-highest': '#E4E3DB',
+        'light-on-surface': '#1B1C17',
+        'light-surface-variant': '#DAE5DF',
+        'light-on-surface-variant': '#3F4945',
+        'light-outline': '#6F7975',
+        'light-outline-variant': '#BEC9C4',
+        'light-inverse-surface': '#0C342C',
+        'light-inverse-on-surface': '#F3F1E9',
+        'light-inverse-primary': '#87D5BE',
+        'light-shadow': '#06231D',
+        'light-scrim': '#06231D',
+        'dark-primary': '#87D5BE',
+        'dark-on-primary': '#00382C',
+        'dark-primary-container': '#076653',
+        'dark-on-primary-container': '#92E1C9',
+        'dark-secondary': '#F4BB92',
+        'dark-on-secondary': '#4A280A',
+        'dark-secondary-container': '#653D1E',
+        'dark-on-secondary-container': '#FFDCC5',
+        'dark-tertiary': '#C5D000',
+        'dark-on-tertiary': '#303300',
+        'dark-tertiary-container': '#595E00',
+        'dark-on-tertiary-container': '#EFFB35',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#06231D',
+        'dark-on-background': '#E4E3DB',
+        'dark-surface': '#0C342C',
+        'dark-surface-dim': '#06231D',
+        'dark-surface-bright': '#18493E',
+        'dark-surface-container-lowest': '#06231D',
+        'dark-surface-container-low': '#0C342C',
+        'dark-surface-container': '#123F36',
+        'dark-surface-container-high': '#18493E',
+        'dark-surface-container-highest': '#205549',
+        'dark-on-surface': '#F3F1E9',
+        'dark-surface-variant': '#3F4945',
+        'dark-on-surface-variant': '#BEC9C4',
+        'dark-outline': '#88938E',
+        'dark-outline-variant': '#3F4945',
+        'dark-inverse-surface': '#FBF9F1',
+        'dark-inverse-on-surface': '#1B1C17',
+        'dark-inverse-primary': '#076653',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Anuphan"', 'sans-serif'],
+        'headline': ['"Anuphan"', 'sans-serif'],
+        'title': ['"Anuphan"', 'sans-serif'],
+        'body': ['"Noto Sans Thai"', 'sans-serif'],
+        'label': ['"Noto Sans Thai"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '58px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.25px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '280ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@500&amp;family=Noto+Sans+Thai:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Shared Desktop App Shell Header -->
+  <header class="sticky top-0 z-30 bg-forest-night text-cream-mist border-b border-forest-emerald/40">
+    <div class="max-w-7xl mx-auto px-gutter-xl h-20 flex items-center justify-between gap-gutter-lg">
+      <a href="../home-desktop/HomeDesktop.html" class="flex items-center gap-gutter-sm">
+        <span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-forest-emerald text-accent-lime">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">forest</span>
+        </span>
+        <div class="flex flex-col">
+          <span class="font-headline text-title-lg text-cream-mist" data-design-text-token="title-lg">ฅนเดินป่า</span>
+          <span class="font-body text-label-sm text-leaf-tint" data-design-text-token="label-sm">อุทยานแห่งชาติแม่วาง</span>
+        </div>
+      </a>
+
+      <nav aria-label="เมนูหลัก" class="flex items-center gap-gutter-lg">
+        <a href="../home-desktop/HomeDesktop.html" class="font-label text-label-lg text-leaf-tint hover:text-cream-mist py-1 transition-colors duration-state-change" data-design-text-token="label-lg">หน้าหลัก</a>
+        <a href="../classroom-guide-desktop/ClassroomGuideDesktop.html" class="font-label text-label-lg text-leaf-tint hover:text-cream-mist py-1 transition-colors duration-state-change" data-design-text-token="label-lg">คู่มือห้องเรียน</a>
+        <a href="../trail-booking-desktop/TrailBookingDesktop.html" class="font-label text-label-lg text-accent-lime border-b-2 border-accent-lime py-1" data-design-text-token="label-lg">จองเส้นทาง</a>
+      </nav>
+
+      <!-- COMPONENT: button-with-icon -->
+      <a href="../trail-booking-desktop/TrailBookingDesktop.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-accent-lime text-forest-night font-label text-label-lg hover:bg-leaf-tint transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">hiking</span>
+        <span data-design-text-token="label-lg">จองเส้นทางเดินป่า</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="flex-1 bg-light-surface-container-low py-section">
+    <div class="max-w-7xl mx-auto px-gutter-xl flex flex-col gap-gutter-xl">
+      <div class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-wood-warm" data-design-text-token="label-sm">ลงทะเบียนเข้าศึกษาธรรมชาติ</span>
+        <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">ระบบจองเส้นทางเดินป่า อุทยานแห่งชาติแม่วาง</h1>
+        <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+          เลือกเส้นทาง วัน-เวลา และจำนวนผู้ร่วมเดินทาง เพื่อจัดเตรียมเจ้าหน้าที่นำทางและดูแลความปลอดภัยในพื้นที่
+        </p>
+      </div>
+
+      <div class="grid grid-cols-12 gap-gutter-xl items-start">
+        <!-- Left: Booking Form -->
+        <form id="booking-form" onsubmit="submitBooking(event)" class="col-span-7 rounded-xl bg-light-surface-container-lowest border border-light-outline-variant/50 p-gutter-xl flex flex-col gap-gutter-lg shadow-sm">
+          <!-- Step 1: Select Trail -->
+          <div class="flex flex-col gap-gutter-sm">
+            <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">1. เลือกเส้นทางเดินป่า</h2>
+            <div class="grid grid-cols-2 gap-gutter-md">
+              <button type="button" id="pick-marnfah" onclick="selectTrail(&#39;marnfah&#39;)" class="trail-pick text-left rounded-lg p-gutter-md border-2 border-light-primary bg-leaf-tint/40 flex flex-col gap-gutter-xs transition-colors duration-state-change">
+                <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">เส้นทางน้ำตกม่านฟ้า</span>
+                <span class="font-mono text-mono-md text-light-primary tabular-nums" data-design-text-token="mono-md">8.79 กม. • 3.5–4 ชม.</span>
+                <span class="font-body text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">เริ่มต้นฝายแม่ตืน • รับ 30 คน/รอบ</span>
+              </button>
+              <button type="button" id="pick-doitod" onclick="selectTrail(&#39;doitod&#39;)" class="trail-pick text-left rounded-lg p-gutter-md border border-light-outline-variant bg-light-surface-container-low flex flex-col gap-gutter-xs transition-colors duration-state-change">
+                <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">เส้นทางดอยต๊อด</span>
+                <span class="font-mono text-mono-md text-wood-warm tabular-nums" data-design-text-token="mono-md">12.54 กม. • 5–6 ชม.</span>
+                <span class="font-body text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">เริ่มต้น มว.1 ห้วยต้นตึง • รับ 25 คน/รอบ</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Step 2: Date, Time, Group Size -->
+          <div class="flex flex-col gap-gutter-md">
+            <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">2. กำหนดวันเดินทางและจำนวนผู้ร่วมทริป</h2>
+            <div class="grid grid-cols-3 gap-gutter-md">
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">วันที่เดินป่า</span>
+                <input id="input-date" type="date" value="2026-12-20" onchange="updateSummary()" class="w-full px-3 py-2.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none">
+              </label>
+
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">รอบเวลาออกเดิน</span>
+                <select id="input-time" onchange="updateSummary()" class="w-full px-3 py-2.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none">
+                  <option value="08:00 น.">08:00 น. (แนะนำ)</option>
+                  <option value="09:00 น.">09:00 น.</option>
+                </select>
+              </label>
+
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">จำนวนคน</span>
+                <input id="input-guests" type="number" min="1" max="15" value="4" oninput="updateSummary()" class="w-full px-3 py-2.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none">
+              </label>
+            </div>
+          </div>
+
+          <!-- Step 3: Contact Info -->
+          <div class="flex flex-col gap-gutter-md">
+            <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">3. ข้อมูลผู้ประสานงานกลุ่ม</h2>
+            <div class="grid grid-cols-2 gap-gutter-md">
+              <!-- COMPONENT: input-field-text -->
+              <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">ชื่อ-นามสกุล ผู้จอง</span>
+                <input id="input-name" type="text" required placeholder="เช่น ธนากร วนาลัย" class="w-full px-gutter-md py-2.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none">
+              </label>
+
+              <!-- COMPONENT: input-field-icon -->
+              <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">เบอร์โทรศัพท์ติดต่อ</span>
+                <div class="relative flex items-center">
+                  <span aria-hidden="true" class="material-symbols-outlined absolute left-3 text-light-on-surface-variant text-title-md">call</span>
+                  <input id="input-phone" type="tel" required placeholder="081-234-5678" inputmode="numeric" class="w-full pl-10 pr-gutter-md py-2.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary outline-none">
+                </div>
+              </label>
+            </div>
+
+            <label class="flex items-center gap-gutter-sm pt-1 cursor-pointer">
+              <input id="input-guide" type="checkbox" checked onchange="updateSummary()" class="rounded border-light-outline text-light-primary focus:ring-light-primary">
+              <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">ต้องการเจ้าหน้าที่นำทางและบรรยายระบบนิเวศท้องถิ่น (แนะนำ)</span>
+            </label>
+          </div>
+
+          <div class="pt-2 flex items-center justify-between gap-gutter-md border-t border-light-outline-variant/40">
+            <span class="font-body text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">กรุณามาถึงจุดลงทะเบียนก่อนเวลาออกเดิน 20 นาที</span>
+            <!-- COMPONENT: button-primary -->
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+              <span data-design-text-token="label-lg">ยืนยันการจองเส้นทาง</span>
+            </button>
+          </div>
+
+          <!-- Confirmation Banner (Hidden until submit) -->
+          <div id="booking-confirm" hidden class="rounded-lg bg-leaf-tint text-forest-night p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-success text-headline-md" aria-hidden="true">verified</span>
+              <div class="flex flex-col">
+                <span class="font-title text-title-md text-forest-night" data-design-text-token="title-md">บันทึกคำขอจองเส้นทางเรียบร้อยแล้ว</span>
+                <span class="font-mono text-mono-md text-forest-deep tabular-nums" data-design-text-token="mono-md">รหัสอ้างอิง: MW-2026-0842</span>
+              </div>
+            </div>
+          </div>
+        </form>
+
+        <!-- Right: Live Summary Panel -->
+        <aside class="col-span-5 rounded-xl bg-forest-deep text-cream-mist overflow-hidden shadow-md">
+          <img id="summary-img" src="https://lh3.googleusercontent.com/aida/ALJJyrDAEFS2qsxEk1THALpoTFhT5ZAUFNP6uTb2Ivx--g1cv3QxuOHc17zAV2aWb1brRdC865GmsVzLdegDCdxb6zKYWmV-bqhWldWDLld8DZWeKVJPnnGtT13ICJS419ufmmW-sDPKcY9RMiOXSsRvQSMSrnlsGv_MTsn_EwAw6C9ALwtTooQi-jG-5iDfzGVVkphHcrpazNGxYXWyhY5nBDXLngr7yqRkkfkV3RuSqlNED8FwoQEvh_k3OFHdisWI5HJOeQ" alt="ภาพเส้นทางที่เลือก" class="w-full h-48 object-cover">
+          <div class="p-gutter-xl flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span class="font-label text-label-sm text-accent-lime" data-design-text-token="label-sm">สรุปรายละเอียดการจอง</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-forest-emerald text-leaf-tint font-label text-label-sm" data-design-text-token="label-sm">ว่างเปิดจอง</span>
+            </div>
+
+            <h2 id="summary-trail" class="font-headline text-headline-md text-cream-mist" data-design-text-token="headline-md">เส้นทางเดินป่าน้ำตกม่านฟ้า</h2>
+            <p id="summary-meta" class="font-mono text-mono-md text-accent-lime tabular-nums" data-design-text-token="mono-md">8.79 กม. • 3.5–4 ชม. • เริ่มฝายแม่ตืน</p>
+
+            <div class="border-t border-forest-emerald/50 pt-gutter-md flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between">
+                <span class="font-body text-body-md text-leaf-tint" data-design-text-token="body-md">วันที่เดินทาง</span>
+                <span id="summary-date" class="font-mono text-mono-md text-cream-mist tabular-nums" data-design-text-token="mono-md">2026-12-20</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="font-body text-body-md text-leaf-tint" data-design-text-token="body-md">รอบเวลาออกเดิน</span>
+                <span id="summary-time" class="font-mono text-mono-md text-cream-mist tabular-nums" data-design-text-token="mono-md">08:00 น.</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="font-body text-body-md text-leaf-tint" data-design-text-token="body-md">จำนวนผู้ร่วมเดินทาง</span>
+                <span id="summary-guests" class="font-mono text-mono-md text-cream-mist tabular-nums" data-design-text-token="mono-md">4 คน</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="font-body text-body-md text-leaf-tint" data-design-text-token="body-md">เจ้าหน้าที่นำทาง</span>
+                <span id="summary-guide" class="font-label text-label-sm text-accent-lime" data-design-text-token="label-sm">รวมเจ้าหน้าที่นำทาง</span>
+              </div>
+            </div>
+
+            <div class="rounded-lg bg-forest-night p-gutter-md flex items-start gap-gutter-sm">
+              <span class="material-symbols-outlined text-accent-lime text-title-md shrink-0" aria-hidden="true">info</span>
+              <p class="font-body text-label-sm text-leaf-tint" data-design-text-token="label-sm">
+                ค่าธรรมเนียมเข้าอุทยานฯ ชำระ ณ ด่านเก็บค่าบริการในวันเดินทาง โปรดเตรียมบัตรประชาชนตัวจริงของผู้ร่วมเดินทางทุกคน
+              </p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <!-- Shared Desktop Footer -->
+  <footer class="bg-forest-night text-leaf-tint border-t border-forest-emerald/40 py-gutter-lg">
+    <div class="max-w-7xl mx-auto px-gutter-xl flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-accent-lime text-title-lg" aria-hidden="true">forest</span>
+        <span class="font-body text-body-md text-cream-mist" data-design-text-token="body-md">
+          ห้องเรียนรู้การท่องเที่ยวเชิงนิเวศ “ฅนเดินป่า” อุทยานแห่งชาติแม่วาง
+        </span>
+      </div>
+      <div class="flex items-center gap-gutter-lg font-body text-label-sm text-leaf-tint">
+        <span data-design-text-token="label-sm">หมู่ 7 ต.สันติสุข อ.ดอยหล่อ จ.เชียงใหม่ 50160</span>
+        <span class="font-mono text-mono-md text-accent-lime tabular-nums" data-design-text-token="mono-md">โทร. 053 106 759</span>
+      </div>
+    </div>
+  </footer>
+
+  <script data-stitch-original-script="163d0eade4444974===../../images/trail_marn_fah_waterfall.jpg|||5fe4432f1f6c7748===../../images/trail_doi_tod_ridge.jpg">
+    function selectTrail(key) {
+      var mBtn = document.getElementById('pick-marnfah');
+      var dBtn = document.getElementById('pick-doitod');
+      if (key === 'marnfah') {
+        mBtn.className = 'trail-pick text-left rounded-lg p-gutter-md border-2 border-light-primary bg-leaf-tint/40 flex flex-col gap-gutter-xs transition-colors duration-state-change';
+        dBtn.className = 'trail-pick text-left rounded-lg p-gutter-md border border-light-outline-variant bg-light-surface-container-low flex flex-col gap-gutter-xs transition-colors duration-state-change';
+        document.getElementById('summary-trail').textContent = 'เส้นทางเดินป่าน้ำตกม่านฟ้า';
+        document.getElementById('summary-meta').textContent = '8.79 กม. • 3.5–4 ชม. • เริ่มฝายแม่ตืน';
+        document.getElementById('summary-img').src = 'https://lh3.googleusercontent.com/aida/ALJJyrDAEFS2qsxEk1THALpoTFhT5ZAUFNP6uTb2Ivx--g1cv3QxuOHc17zAV2aWb1brRdC865GmsVzLdegDCdxb6zKYWmV-bqhWldWDLld8DZWeKVJPnnGtT13ICJS419ufmmW-sDPKcY9RMiOXSsRvQSMSrnlsGv_MTsn_EwAw6C9ALwtTooQi-jG-5iDfzGVVkphHcrpazNGxYXWyhY5nBDXLngr7yqRkkfkV3RuSqlNED8FwoQEvh_k3OFHdisWI5HJOeQ';
+      } else {
+        dBtn.className = 'trail-pick text-left rounded-lg p-gutter-md border-2 border-light-primary bg-leaf-tint/40 flex flex-col gap-gutter-xs transition-colors duration-state-change';
+        mBtn.className = 'trail-pick text-left rounded-lg p-gutter-md border border-light-outline-variant bg-light-surface-container-low flex flex-col gap-gutter-xs transition-colors duration-state-change';
+        document.getElementById('summary-trail').textContent = 'เส้นทางเดินป่าดอยต๊อด';
+        document.getElementById('summary-meta').textContent = '12.54 กม. • 5–6 ชม. • เริ่ม มว.1 ห้วยต้นตึง';
+        document.getElementById('summary-img').src = 'https://lh3.googleusercontent.com/aida/ALJJyrAtPeoLPGb39Q0N2b4qacqg7a3pnsIBpluhqXN-WKb8bI85l-mRqGYO2VNpbpsedSB1w8geTRO8peraOl2xf-ld6qBYKXxiLee1b_U2zk_yL1gLAG8So9jIVB1ED4SnEgjfthFpei38p7txlz692Ymei-pyAbxszk7N-eHZc3wAOq3Bu-A9c_1ftLeKXc9XYh7PkFLUhuL85JCUPLTMFh0yfTT8ATIrXxStLkDPIN1BZvt_E-M30YJMv8R0CO4';
+      }
+    }
+    function updateSummary() {
+      document.getElementById('summary-date').textContent = document.getElementById('input-date').value || '2026-12-20';
+      document.getElementById('summary-time').textContent = document.getElementById('input-time').value;
+      document.getElementById('summary-guests').textContent = (document.getElementById('input-guests').value || 1) + ' คน';
+      document.getElementById('summary-guide').textContent = document.getElementById('input-guide').checked ? 'รวมเจ้าหน้าที่นำทาง' : 'เดินป่าด้วยตนเอง';
+    }
+    function submitBooking(e) {
+      e.preventDefault();
+      document.getElementById('booking-confirm').removeAttribute('hidden');
+    }
+  </script>
+
+
+</body></html>
+
+<!-- ระบบจองเส้นทางเดินป่า (Mobile) -->
+<!DOCTYPE html><html lang="th"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>จองเส้นทางเดินป่า — ฅนเดินป่า แม่วาง (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent-lime': '#E3EF26',
+        'leaf-tint': '#E2FBCE',
+        'cream-mist': '#FFFDEE',
+        'forest-emerald': '#076653',
+        'forest-deep': '#0C342C',
+        'forest-night': '#06231D',
+        'wood-warm': '#805533',
+        'success': '#1E7A4C',
+        'warning': '#B45309',
+        'light-primary': '#004C3D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#076653',
+        'light-on-primary-container': '#E2FBCE',
+        'light-secondary': '#805533',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE3',
+        'light-on-secondary-container': '#4A280A',
+        'light-tertiary': '#424600',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E3EF26',
+        'light-on-tertiary-container': '#1B1D00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F1',
+        'light-on-background': '#1B1C17',
+        'light-surface': '#FBF9F1',
+        'light-surface-dim': '#DCDAD2',
+        'light-surface-bright': '#FFFDEE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F6F4EC',
+        'light-surface-container': '#F0EEE6',
+        'light-surface-container-high': '#EAE8E0',
+        'light-surface-container-highest': '#E4E3DB',
+        'light-on-surface': '#1B1C17',
+        'light-surface-variant': '#DAE5DF',
+        'light-on-surface-variant': '#3F4945',
+        'light-outline': '#6F7975',
+        'light-outline-variant': '#BEC9C4',
+        'light-inverse-surface': '#0C342C',
+        'light-inverse-on-surface': '#F3F1E9',
+        'light-inverse-primary': '#87D5BE',
+        'light-shadow': '#06231D',
+        'light-scrim': '#06231D',
+        'dark-primary': '#87D5BE',
+        'dark-on-primary': '#00382C',
+        'dark-primary-container': '#076653',
+        'dark-on-primary-container': '#92E1C9',
+        'dark-secondary': '#F4BB92',
+        'dark-on-secondary': '#4A280A',
+        'dark-secondary-container': '#653D1E',
+        'dark-on-secondary-container': '#FFDCC5',
+        'dark-tertiary': '#C5D000',
+        'dark-on-tertiary': '#303300',
+        'dark-tertiary-container': '#595E00',
+        'dark-on-tertiary-container': '#EFFB35',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#06231D',
+        'dark-on-background': '#E4E3DB',
+        'dark-surface': '#0C342C',
+        'dark-surface-dim': '#06231D',
+        'dark-surface-bright': '#18493E',
+        'dark-surface-container-lowest': '#06231D',
+        'dark-surface-container-low': '#0C342C',
+        'dark-surface-container': '#123F36',
+        'dark-surface-container-high': '#18493E',
+        'dark-surface-container-highest': '#205549',
+        'dark-on-surface': '#F3F1E9',
+        'dark-surface-variant': '#3F4945',
+        'dark-on-surface-variant': '#BEC9C4',
+        'dark-outline': '#88938E',
+        'dark-outline-variant': '#3F4945',
+        'dark-inverse-surface': '#FBF9F1',
+        'dark-inverse-on-surface': '#1B1C17',
+        'dark-inverse-primary': '#076653',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Anuphan"', 'sans-serif'],
+        'headline': ['"Anuphan"', 'sans-serif'],
+        'title': ['"Anuphan"', 'sans-serif'],
+        'body': ['"Noto Sans Thai"', 'sans-serif'],
+        'label': ['"Noto Sans Thai"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '58px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '46px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.25px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '280ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@500&amp;family=Noto+Sans+Thai:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body min-h-[884px] flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <!-- Shared Mobile Top Header -->
+  <header class="sticky top-0 z-30 bg-forest-night text-cream-mist border-b border-forest-emerald/40 px-gutter-md h-16 flex items-center justify-between gap-gutter-sm">
+    <a href="../home-mobile/HomeMobile.html" class="flex items-center gap-gutter-sm">
+      <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-forest-emerald text-accent-lime">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">forest</span>
+      </span>
+      <div class="flex flex-col">
+        <span class="font-headline text-title-md text-cream-mist" data-design-text-token="title-md">ฅนเดินป่า</span>
+        <span class="font-body text-label-sm text-leaf-tint" data-design-text-token="label-sm">อุทยานแห่งชาติแม่วาง</span>
+      </div>
+    </a>
+
+    <!-- COMPONENT: badge-status -->
+    <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-leaf-tint text-forest-night font-label text-label-sm">
+      <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+      <span data-design-text-token="label-sm">เปิดปกติ</span>
+    </span>
+  </header>
+
+  <main class="flex-1 pb-24 px-gutter-md py-gutter-lg flex flex-col gap-gutter-lg bg-light-surface-container-low">
+    <div class="flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-wood-warm" data-design-text-token="label-sm">ลงทะเบียนเข้าศึกษาธรรมชาติ</span>
+      <h1 class="font-headline text-headline-lg-mobile text-light-on-surface" data-design-text-token="headline-lg-mobile">
+        จองเส้นทางเดินป่าแม่วาง
+      </h1>
+    </div>
+
+    <form onsubmit="submitMobileBooking(event)" class="flex flex-col gap-gutter-md">
+      <!-- Trail Choice -->
+      <div class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">1. เลือกเส้นทาง</span>
+        <div class="grid grid-cols-1 gap-gutter-sm">
+          <button type="button" id="m-pick-marnfah" onclick="selectMobileTrail(&#39;marnfah&#39;)" class="text-left rounded-lg p-gutter-md border-2 border-light-primary bg-leaf-tint/40 flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col">
+              <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">เส้นทางน้ำตกม่านฟ้า</span>
+              <span class="font-mono text-mono-md text-light-primary tabular-nums" data-design-text-token="mono-md">8.79 กม. • 3.5–4 ชม.</span>
+            </div>
+            <span class="material-symbols-outlined text-light-primary" aria-hidden="true">water</span>
+          </button>
+
+          <button type="button" id="m-pick-doitod" onclick="selectMobileTrail(&#39;doitod&#39;)" class="text-left rounded-lg p-gutter-md border border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col">
+              <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">เส้นทางดอยต๊อด</span>
+              <span class="font-mono text-mono-md text-wood-warm tabular-nums" data-design-text-token="mono-md">12.54 กม. • 5–6 ชม.</span>
+            </div>
+            <span class="material-symbols-outlined text-wood-warm" aria-hidden="true">landscape</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Date, Time, Guests -->
+      <div class="rounded-lg bg-light-surface-container-lowest p-gutter-md border border-light-outline-variant/50 flex flex-col gap-gutter-md">
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">วันที่เดินป่า</span>
+          <input type="date" value="2026-12-20" class="w-full px-3 py-2.5 rounded bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface">
+        </label>
+
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">รอบเวลา</span>
+            <select class="w-full px-3 py-2.5 rounded bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface">
+              <option>08:00 น.</option>
+              <option>09:00 น.</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">จำนวนคน</span>
+            <input type="number" min="1" max="15" value="4" class="w-full px-3 py-2.5 rounded bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface tabular-nums">
+          </label>
+        </div>
+
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">ชื่อ-นามสกุล ผู้จอง</span>
+          <input type="text" required placeholder="เช่น ธนากร วนาลัย" class="w-full px-3 py-2.5 rounded bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface">
+        </label>
+
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">เบอร์โทรศัพท์ติดต่อ</span>
+          <input type="tel" required placeholder="081-234-5678" inputmode="numeric" class="w-full px-3 py-2.5 rounded bg-light-surface-container-low border border-light-outline-variant text-body-md text-light-on-surface">
+        </label>
+      </div>
+
+      <!-- Submit -->
+      <button type="submit" class="w-full py-3.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg flex items-center justify-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+        <span data-design-text-token="label-lg">ยืนยันการจองเส้นทาง</span>
+      </button>
+
+      <div id="m-booking-confirm" hidden class="rounded-lg bg-leaf-tint text-forest-night p-gutter-md flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-success text-headline-md" aria-hidden="true">verified</span>
+        <div class="flex flex-col">
+          <span class="font-title text-title-md text-forest-night" data-design-text-token="title-md">จองเส้นทางสำเร็จ</span>
+          <span class="font-mono text-mono-md text-forest-deep tabular-nums" data-design-text-token="mono-md">รหัส: MW-2026-0842</span>
+        </div>
+      </div>
+    </form>
+  </main>
+
+  <!-- Shared Mobile Bottom Navigation -->
+  <nav aria-label="เมนูหลักมือถือ" class="fixed bottom-0 inset-x-0 z-30 bg-forest-night text-leaf-tint border-t border-forest-emerald/40 h-16 px-gutter-md grid grid-cols-3 items-center">
+    <a href="../home-mobile/HomeMobile.html" class="flex flex-col items-center justify-center gap-0.5 text-leaf-tint">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+      <span class="font-label text-label-sm" data-design-text-token="label-sm">หน้าหลัก</span>
+    </a>
+    <a href="../classroom-guide-mobile/ClassroomGuideMobile.html" class="flex flex-col items-center justify-center gap-0.5 text-leaf-tint">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu_book</span>
+      <span class="font-label text-label-sm" data-design-text-token="label-sm">คู่มือ</span>
+    </a>
+    <a href="../trail-booking-mobile/TrailBookingMobile.html" class="flex flex-col items-center justify-center gap-0.5 text-accent-lime">
+      <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">calendar_month</span>
+      <span class="font-label text-label-sm" data-design-text-token="label-sm">จองเส้นทาง</span>
+    </a>
+  </nav>
+
+  <script>
+    function selectMobileTrail(key) {
+      var mBtn = document.getElementById('m-pick-marnfah');
+      var dBtn = document.getElementById('m-pick-doitod');
+      if (key === 'marnfah') {
+        mBtn.className = 'text-left rounded-lg p-gutter-md border-2 border-light-primary bg-leaf-tint/40 flex items-center justify-between gap-gutter-sm';
+        dBtn.className = 'text-left rounded-lg p-gutter-md border border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-between gap-gutter-sm';
+      } else {
+        dBtn.className = 'text-left rounded-lg p-gutter-md border-2 border-light-primary bg-leaf-tint/40 flex items-center justify-between gap-gutter-sm';
+        mBtn.className = 'text-left rounded-lg p-gutter-md border border-light-outline-variant bg-light-surface-container-lowest flex items-center justify-between gap-gutter-sm';
+      }
+    }
+    function submitMobileBooking(e) {
+      e.preventDefault();
+      document.getElementById('m-booking-confirm').removeAttribute('hidden');
+    }
+  </script>
+
+
+</body></html>

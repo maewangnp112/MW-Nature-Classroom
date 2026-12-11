@@ -1,0 +1,211 @@
+{
+  "entities": {
+    "Trail": {
+      "title": "Trail",
+      "description": "Eco-trekking trail or learning station in Mae Wang National Park",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "englishName": { "type": "string", "minLength": 0, "maxLength": 180 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "distanceKm": { "type": "number" },
+        "durationText": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "difficulty": { "type": "string", "enum": ["ง่าย", "ปานกลาง", "ท้าทาย"] },
+        "maxDailyQuota": { "type": "number" },
+        "elevationM": { "type": "number" },
+        "highlights": { "type": "array" },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "placeId": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "placeAddress": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "trailCategory": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "startPointLabel": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "endPointLabel": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "startUtm": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "endUtm": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "name", "description", "distanceKm", "durationText", "difficulty", "maxDailyQuota", "isActive", "updatedAt", "updatedBy"]
+    },
+    "LearningModule": {
+      "title": "LearningModule",
+      "description": "Mae Wang Nature Classroom eco-tourism educational module",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subtitle": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "keyTakeaways": { "type": "array" },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "order", "category", "title", "content", "updatedAt", "updatedBy"]
+    },
+    "GalleryPhoto": {
+      "title": "GalleryPhoto",
+      "description": "Photographic archive item for Mae Wang Nature Classroom",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "caption": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "driveFileId": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "title", "category", "imageUrl", "createdAt", "createdBy"]
+    },
+    "DailyQuota": {
+      "title": "DailyQuota",
+      "description": "Non-PII daily booked count per trail and date",
+      "type": "object",
+      "properties": {
+        "trailId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "bookedCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trailId", "date", "bookedCount", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Tourist eco-trekking reservation record containing PII",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingCode": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "trailId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trailName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "timeSlot": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "leaderName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 8, "maxLength": 25 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "emergencyContact": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "participantCount": { "type": "number" },
+        "participants": {
+          "type": "array",
+          "description": "Uniform hiker registration records (fullName, age, phone, email, address, vehicleType, licensePlate, emergencyContact, note)"
+        },
+        "ecoPledgeAccepted": { "type": "boolean" },
+        "notes": { "type": "string", "minLength": 0, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["confirmed", "approved", "checked_in", "cancelled"] },
+        "officerNote": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingCode", "ownerUid", "trailId", "trailName", "date", "timeSlot", "leaderName", "phone", "email", "emergencyContact", "participantCount", "participants", "ecoPledgeAccepted", "status", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized park officer record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["officer", "head_officer"] },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "addedAt"]
+    },
+    "EcologyEntry": {
+      "title": "EcologyEntry",
+      "description": "Species or ecological highlight entry in the Mae Wang Ecology Encyclopedia",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "role": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 350000 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "order", "name", "role", "description", "updatedAt", "updatedBy"]
+    },
+    "BookingSchedule": {
+      "title": "BookingSchedule",
+      "description": "Park-wide open/closed booking dates and configurable trekking time slots",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["open_except_closed", "only_open_dates"] },
+        "openDates": { "type": "array" },
+        "closedDates": { "type": "array" },
+        "minDate": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "maxDate": { "type": "string", "minLength": 0, "maxLength": 10 },
+        "note": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "timeSlots": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "mode", "openDates", "closedDates", "updatedAt", "updatedBy"]
+    },
+    "QuizQuestion": {
+      "title": "QuizQuestion",
+      "description": "Eco-readiness certificate quiz question managed by park officers",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order": { "type": "number" },
+        "question": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "order", "question", "options", "correctIndex", "updatedAt", "updatedBy"]
+    }
+  },
+  "firestore": {
+    "/trails/{trailId}": {
+      "schema": { "$ref": "#/entities/Trail" },
+      "description": "Publicly readable trekking trails managed by park officers"
+    },
+    "/learningModules/{moduleId}": {
+      "schema": { "$ref": "#/entities/LearningModule" },
+      "description": "Publicly readable Mae Wang Nature Classroom educational modules"
+    },
+    "/ecologyEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/EcologyEntry" },
+      "description": "Publicly readable Ecology Encyclopedia species entries managed by park officers"
+    },
+    "/galleryPhotos/{photoId}": {
+      "schema": { "$ref": "#/entities/GalleryPhoto" },
+      "description": "Publicly readable gallery photos managed by park officers"
+    },
+    "/dailyQuotas/{quotaId}": {
+      "schema": { "$ref": "#/entities/DailyQuota" },
+      "description": "Aggregated daily booking count per trail and date (no PII)"
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Tourist trekking reservations (supports guest submission without login; PII reads strictly limited to signed-in ownerUid or admin)"
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized park officers directory"
+    },
+    "/bookingSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/BookingSchedule" },
+      "description": "Publicly readable booking schedule dates and trekking time slots managed by park officers"
+    },
+    "/quizQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/QuizQuestion" },
+      "description": "Publicly readable eco-readiness certificate quiz questions managed by park officers"
+    }
+  }
+}

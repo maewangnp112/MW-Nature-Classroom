@@ -1,0 +1,467 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Global Security Primitives ───────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'maewang.np112@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isKnownTrail(trailId) {
+      return trailId in [
+        'marn-fah-waterfall',
+        'doi-tod-trail',
+        'pha-chor-trail',
+        'kio-suea-ten-trail',
+        'pha-ngaem-luang',
+        'maewang-waterfall',
+        'nature-classroom-program'
+      ] || exists(/databases/$(database)/documents/trails/$(trailId));
+    }
+
+    function isBookingOwnerOnCreate(data) {
+      return (isVerified() && data.ownerUid == request.auth.uid) ||
+        (!isSignedIn() && data.ownerUid is string && data.ownerUid.matches('^guest_[a-zA-Z0-9_\\-]{16,64}$'));
+    }
+
+    // ─── Validation Blueprints ────────────────────────────────────────────────
+    function isValidTrail(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'description', 'distanceKm', 'durationText',
+          'difficulty', 'maxDailyQuota', 'isActive', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'englishName', 'description', 'distanceKm', 'durationText',
+          'difficulty', 'maxDailyQuota', 'elevationM', 'highlights', 'imageUrl',
+          'lat', 'lng', 'placeId', 'placeAddress', 'trailCategory',
+          'startPointLabel', 'endPointLabel', 'startUtm', 'endUtm',
+          'isActive', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 180 &&
+        (!('englishName' in data) || (data.englishName is string && data.englishName.size() <= 180)) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 2000 &&
+        data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 200 &&
+        data.durationText is string && data.durationText.size() >= 1 && data.durationText.size() <= 80 &&
+        data.difficulty in ['ง่าย', 'ปานกลาง', 'ท้าทาย'] &&
+        data.maxDailyQuota is number && data.maxDailyQuota >= 1 && data.maxDailyQuota <= 500 &&
+        (!('elevationM' in data) || (data.elevationM is number && data.elevationM >= 0 && data.elevationM <= 4000)) &&
+        (!('highlights' in data) || (data.highlights is list && data.highlights.size() <= 10 && (data.highlights.size() == 0 || (data.highlights[0] is string && data.highlights[0].size() <= 200)))) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000)) &&
+        (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        (!('placeId' in data) || (data.placeId is string && data.placeId.size() <= 200)) &&
+        (!('placeAddress' in data) || (data.placeAddress is string && data.placeAddress.size() <= 300)) &&
+        (!('trailCategory' in data) || (data.trailCategory is string && data.trailCategory.size() <= 80)) &&
+        (!('startPointLabel' in data) || (data.startPointLabel is string && data.startPointLabel.size() <= 120)) &&
+        (!('endPointLabel' in data) || (data.endPointLabel is string && data.endPointLabel.size() <= 120)) &&
+        (!('startUtm' in data) || (data.startUtm is string && data.startUtm.size() <= 80)) &&
+        (!('endUtm' in data) || (data.endUtm is string && data.endUtm.size() <= 80)) &&
+        data.isActive is bool &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidLearningModule(data) {
+      return data.keys().hasAll([
+          'id', 'order', 'category', 'title', 'content', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'order', 'category', 'title', 'subtitle', 'content',
+          'keyTakeaways', 'imageUrl', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.order is number && data.order >= 0 && data.order <= 999 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300)) &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+        (!('keyTakeaways' in data) || (data.keyTakeaways is list && data.keyTakeaways.size() <= 10 && (data.keyTakeaways.size() == 0 || (data.keyTakeaways[0] is string && data.keyTakeaways[0].size() <= 300)))) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000)) &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidGalleryPhoto(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'imageUrl', 'createdAt', 'createdBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'caption', 'category', 'imageUrl', 'driveFileId', 'createdAt', 'createdBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        (!('caption' in data) || (data.caption is string && data.caption.size() <= 500)) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 350000 &&
+        (!('driveFileId' in data) || (data.driveFileId is string && data.driveFileId.size() <= 200)) &&
+        data.createdAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidDailyQuota(data) {
+      return data.keys().hasAll(['trailId', 'date', 'bookedCount', 'updatedAt']) &&
+        data.keys().hasOnly(['trailId', 'date', 'bookedCount', 'updatedAt']) &&
+        isValidId(data.trailId) &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.bookedCount is number && data.bookedCount >= 0 && data.bookedCount <= 500 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'id', 'bookingCode', 'ownerUid', 'trailId', 'trailName', 'date', 'timeSlot',
+          'leaderName', 'phone', 'email', 'emergencyContact', 'participantCount',
+          'participants', 'ecoPledgeAccepted', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'bookingCode', 'ownerUid', 'trailId', 'trailName', 'date', 'timeSlot',
+          'leaderName', 'phone', 'email', 'emergencyContact', 'participantCount',
+          'participants', 'ecoPledgeAccepted', 'notes', 'status', 'officerNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.bookingCode is string && data.bookingCode.size() >= 6 && data.bookingCode.size() <= 32 && data.bookingCode.matches('^[A-Z0-9\\-]+$') &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        isValidId(data.trailId) &&
+        data.trailName is string && data.trailName.size() >= 1 && data.trailName.size() <= 180 &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 60 &&
+        data.leaderName is string && data.leaderName.size() >= 2 && data.leaderName.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 25 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.emergencyContact is string && data.emergencyContact.size() >= 5 && data.emergencyContact.size() <= 160 &&
+        data.participantCount is number && data.participantCount >= 1 && data.participantCount <= 15 &&
+        data.participants is list && data.participants.size() >= 1 && data.participants.size() <= 15 &&
+        data.participants.size() == data.participantCount &&
+        data.participants[0] is map &&
+        data.participants[0].keys().hasAll(['fullName', 'age']) &&
+        data.participants[0].keys().hasOnly([
+          'fullName', 'age', 'phone', 'email', 'address',
+          'vehicleType', 'licensePlate', 'emergencyContact', 'note'
+        ]) &&
+        data.participants[0].fullName is string && data.participants[0].fullName.size() >= 1 && data.participants[0].fullName.size() <= 120 &&
+        data.participants[0].age is number && data.participants[0].age >= 1 && data.participants[0].age <= 120 &&
+        (!('phone' in data.participants[0]) || (data.participants[0].phone is string && data.participants[0].phone.size() <= 25)) &&
+        (!('email' in data.participants[0]) || (data.participants[0].email is string && data.participants[0].email.size() <= 160)) &&
+        (!('address' in data.participants[0]) || (data.participants[0].address is string && data.participants[0].address.size() <= 300)) &&
+        (!('vehicleType' in data.participants[0]) || (data.participants[0].vehicleType is string && data.participants[0].vehicleType.size() <= 80)) &&
+        (!('licensePlate' in data.participants[0]) || (data.participants[0].licensePlate is string && data.participants[0].licensePlate.size() <= 40)) &&
+        (!('emergencyContact' in data.participants[0]) || (data.participants[0].emergencyContact is string && data.participants[0].emergencyContact.size() <= 160)) &&
+        (!('note' in data.participants[0]) || (data.participants[0].note is string && data.participants[0].note.size() <= 200)) &&
+        data.ecoPledgeAccepted is bool && data.ecoPledgeAccepted == true &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 600)) &&
+        data.status in ['confirmed', 'approved', 'checked_in', 'cancelled'] &&
+        (!('officerNote' in data) || (data.officerNote is string && data.officerNote.size() <= 400)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'addedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'addedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['officer', 'head_officer'] &&
+        data.addedAt is timestamp;
+    }
+
+    function isValidEcologyEntry(data) {
+      return data.keys().hasAll([
+          'id', 'order', 'name', 'role', 'description', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'order', 'name', 'role', 'description', 'imageUrl', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.order is number && data.order >= 0 && data.order <= 999 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 180 &&
+        data.role is string && data.role.size() >= 1 && data.role.size() <= 180 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 2000 &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000)) &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidBookingSchedule(data) {
+      return data.keys().hasAll([
+          'id', 'mode', 'openDates', 'closedDates', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'mode', 'openDates', 'closedDates', 'minDate', 'maxDate', 'note',
+          'timeSlots', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.mode in ['open_except_closed', 'only_open_dates'] &&
+        data.openDates is list && data.openDates.size() <= 400 &&
+        data.closedDates is list && data.closedDates.size() <= 400 &&
+        (!('minDate' in data) || (data.minDate is string && (data.minDate.size() == 0 || data.minDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))) &&
+        (!('maxDate' in data) || (data.maxDate is string && (data.maxDate.size() == 0 || data.maxDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 400)) &&
+        (!('timeSlots' in data) || (
+          data.timeSlots is list &&
+          data.timeSlots.size() >= 1 &&
+          data.timeSlots.size() <= 20 &&
+          data.timeSlots[0] is string &&
+          data.timeSlots[0].size() >= 1 &&
+          data.timeSlots[0].size() <= 60
+        )) &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidQuizQuestion(data) {
+      return data.keys().hasAll([
+          'id', 'order', 'question', 'options', 'correctIndex', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'order', 'question', 'options', 'correctIndex', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.order is number && data.order >= 0 && data.order <= 999 &&
+        data.question is string && data.question.size() >= 1 && data.question.size() <= 500 &&
+        data.options is list &&
+        data.options.size() >= 2 &&
+        data.options.size() <= 6 &&
+        data.options[0] is string && data.options[0].size() >= 1 && data.options[0].size() <= 300 &&
+        data.options[1] is string && data.options[1].size() >= 1 && data.options[1].size() <= 300 &&
+        data.correctIndex is int &&
+        data.correctIndex >= 0 &&
+        data.correctIndex < data.options.size() &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    // ─── Trails Collection ────────────────────────────────────────────────────
+    match /trails/{trailId} {
+      allow get: if isValidId(trailId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(trailId) &&
+        isValidTrail(incoming()) &&
+        incoming().id == trailId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(trailId) &&
+        isValidTrail(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(trailId);
+    }
+
+    // ─── Learning Modules Collection ──────────────────────────────────────────
+    match /learningModules/{moduleId} {
+      allow get: if isValidId(moduleId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(moduleId) &&
+        isValidLearningModule(incoming()) &&
+        incoming().id == moduleId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(moduleId) &&
+        isValidLearningModule(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(moduleId);
+    }
+
+    // ─── Gallery Photos Collection ────────────────────────────────────────────
+    match /galleryPhotos/{photoId} {
+      allow get: if isValidId(photoId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(photoId) &&
+        isValidGalleryPhoto(incoming()) &&
+        incoming().id == photoId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(photoId) &&
+        isValidGalleryPhoto(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(photoId);
+    }
+
+    // ─── Daily Quotas Collection (Zero PII, Guest & Verified Booking Support) ─
+    match /dailyQuotas/{quotaId} {
+      allow get: if isValidId(quotaId);
+      allow list: if true;
+      allow create: if isValidId(quotaId) &&
+        isValidDailyQuota(incoming()) &&
+        quotaId == (incoming().trailId + '_' + incoming().date) &&
+        incoming().updatedAt == request.time &&
+        isKnownTrail(incoming().trailId) &&
+        (isAdmin() || (incoming().bookedCount >= 1 && incoming().bookedCount <= 15));
+      allow update: if isValidId(quotaId) &&
+        isValidDailyQuota(incoming()) &&
+        incoming().trailId == existing().trailId &&
+        incoming().date == existing().date &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['bookedCount', 'updatedAt']) &&
+        (isAdmin() || (
+          incoming().bookedCount >= 0 &&
+          incoming().bookedCount <= existing().bookedCount + 15
+        ));
+      allow delete: if isAdmin() && isValidId(quotaId);
+    }
+
+    // ─── Bookings Collection (PII Protected, Guest Submit Without Login) ─────
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (
+        existing().ownerUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(bookingId) &&
+        bookingId.size() >= 20 &&
+        isValidBooking(incoming()) &&
+        isBookingOwnerOnCreate(incoming()) &&
+        incoming().id == bookingId &&
+        incoming().status == 'confirmed' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isKnownTrail(incoming().trailId) &&
+        existsAfter(/databases/$(database)/documents/dailyQuotas/$(incoming().trailId + '_' + incoming().date));
+      allow update: if isVerified() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().bookingCode == existing().bookingCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().ownerUid == request.auth.uid &&
+            existing().status in ['confirmed', 'approved'] && (
+              (
+                incoming().status == 'cancelled' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              (
+                incoming().status == existing().status &&
+                incoming().trailId == existing().trailId &&
+                incoming().date == existing().date &&
+                incoming().ecoPledgeAccepted == existing().ecoPledgeAccepted &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'timeSlot', 'leaderName', 'phone', 'email', 'emergencyContact',
+                  'participantCount', 'participants', 'notes', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // ─── Admins Directory ─────────────────────────────────────────────────────
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(uid) &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == uid &&
+        incoming().addedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(uid) &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().addedAt == existing().addedAt;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // ─── Ecology Encyclopedia Collection ──────────────────────────────────────
+    match /ecologyEntries/{entryId} {
+      allow get: if isValidId(entryId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(entryId) &&
+        isValidEcologyEntry(incoming()) &&
+        incoming().id == entryId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(entryId) &&
+        isValidEcologyEntry(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    // ─── Booking Schedule Settings ────────────────────────────────────────────
+    match /bookingSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidBookingSchedule(incoming()) &&
+        incoming().id == settingId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidBookingSchedule(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // ─── Eco-Readiness Certificate Quiz Questions ─────────────────────────────
+    match /quizQuestions/{questionId} {
+      allow get: if isValidId(questionId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(questionId) &&
+        isValidQuizQuestion(incoming()) &&
+        incoming().id == questionId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(questionId) &&
+        isValidQuizQuestion(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(questionId);
+    }
+  }
+}
