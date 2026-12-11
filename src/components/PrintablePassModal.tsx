@@ -12,6 +12,7 @@ import {
 interface Props {
   booking: Booking | null;
   isJustBooked?: boolean;
+  canSendEmail?: boolean;
   initialEmailStatus?: AutoEmailResult | null;
   onClose: () => void;
 }
@@ -47,6 +48,7 @@ function getStatusText(status: Booking['status']): {
 export const PrintablePassModal: React.FC<Props> = ({
   booking,
   isJustBooked = false,
+  canSendEmail = false,
   initialEmailStatus = null,
   onClose,
 }) => {
@@ -136,17 +138,19 @@ export const PrintablePassModal: React.FC<Props> = ({
               <Download className="w-4 h-4" />
               <span>{downloadingPdf ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}</span>
             </button>
-            <button
-              type="button"
-              disabled={sendingEmail}
-              onClick={() => void handleSendEmailAuto()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#F9F6EB] text-[#20372F] text-xs font-semibold rounded-full hover:bg-white transition-colors disabled:opacity-50 whitespace-nowrap"
-            >
-              <Mail className="w-4 h-4 text-[#518E45]" />
-              <span>
-                {sendingEmail ? 'กำลังส่งอีเมล...' : 'ส่งอีเมลใบจอง PDF อัตโนมัติ'}
-              </span>
-            </button>
+            {canSendEmail && (
+              <button
+                type="button"
+                disabled={sendingEmail}
+                onClick={() => void handleSendEmailAuto()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#F9F6EB] text-[#20372F] text-xs font-semibold rounded-full hover:bg-white transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                <Mail className="w-4 h-4 text-[#518E45]" />
+                <span>
+                  {sendingEmail ? 'กำลังส่งอีเมล...' : 'ส่งอีเมลให้นักท่องเที่ยว'}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => window.print()}
@@ -187,8 +191,7 @@ export const PrintablePassModal: React.FC<Props> = ({
             <div className="flex items-center gap-2 text-xs font-medium text-[#20372F]">
               <CheckCircle2 className="w-4 h-4 text-[#518E45] shrink-0" />
               <span>
-                จองเส้นทางสำเร็จ! กดดาวน์โหลดไฟล์ PDF หรือส่งเข้าอีเมล{' '}
-                <strong className="font-mono">{booking.email}</strong> เพื่อแสดงต่อเจ้าหน้าที่ในวันเดินทาง
+                จองเส้นทางสำเร็จ! กรุณาดาวน์โหลดไฟล์ PDF หรือสั่งพิมพ์ใบจองเพื่อแสดงต่อเจ้าหน้าที่ในวันเดินทาง (รอเจ้าหน้าที่ตรวจสอบและอนุมัติ)
               </span>
             </div>
             <div className="flex items-center gap-2">

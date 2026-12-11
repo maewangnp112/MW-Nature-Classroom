@@ -35,7 +35,6 @@ import {
 } from '../types/park';
 import {
   downloadBookingPassPdf,
-  sendBookingPassEmailAuto,
   type AutoEmailResult,
 } from '../utils/bookingPdf';
 import { BookingCalendar } from './BookingCalendar';
@@ -336,20 +335,17 @@ export const BookingSection: React.FC<Props> = ({
       }));
       setGuestBookings(loadGuestBookings());
       setLastCreatedBooking(created);
-      const [emailRes] = await Promise.all([
-        sendBookingPassEmailAuto(created),
+      await Promise.all([
         onRefreshBookings(),
         onRefreshQuota(selectedTrail.id, selectedDate),
       ]);
       setSuccessMsg(
-        emailRes.ok
-          ? `บันทึกคำขอจองและส่งใบจอง PDF ไปยังอีเมลอัตโนมัติเรียบร้อยแล้ว! รหัสอ้างอิง ${created.bookingCode}`
-          : `บันทึกคำขอจองเส้นทางเรียบร้อยแล้ว! รหัสอ้างอิง ${created.bookingCode}`
+        `บันทึกคำขอจองเส้นทางเรียบร้อยแล้ว! รหัสอ้างอิง ${created.bookingCode}`
       );
       setNotes('');
       setEcoPledge(false);
       setParticipants([createEmptyParticipant()]);
-      onPrintPass(created, true, emailRes);
+      onPrintPass(created, true);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'ไม่สามารถบันทึกการจองได้'

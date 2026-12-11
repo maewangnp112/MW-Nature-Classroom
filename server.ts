@@ -92,11 +92,11 @@ async function startServer() {
         return;
       }
 
-      const subject = `[ใบจองเดินป่า ${bookingCode}] ${trailName} วันที่ ${date}`;
+      const subject = `[อนุมัติใบจองเดินป่า ${bookingCode}] ${trailName} วันที่ ${date}`;
       const textBody = [
         `เรียน คุณ${contactName}`,
         '',
-        'ระบบห้องเรียนรู้การท่องเที่ยวเชิงนิเวศน์ “ฅนเดินป่า” อุทยานแห่งชาติแม่วาง ได้บันทึกการจองเส้นทางเดินป่าของท่านเรียบร้อยแล้ว',
+        'เจ้าหน้าที่อุทยานแห่งชาติแม่วาง ได้อนุมัติการจองเส้นทางเดินป่าของท่านในระบบห้องเรียนรู้ “ฅนเดินป่า” เรียบร้อยแล้ว',
         `รหัสอ้างอิง: ${bookingCode}`,
         `เส้นทาง: ${trailName}`,
         `วันที่เดินทาง: ${date}`,
@@ -115,7 +115,7 @@ async function startServer() {
           </div>
           <div style="background: #FFFFFF; padding: 20px; border-radius: 8px; margin-top: 14px; border: 1px solid #518E45;">
             <p style="margin: 0 0 12px;">เรียน คุณ<strong>${escapeHtml(contactName)}</strong></p>
-            <p style="margin: 0 0 12px; font-size: 14px;">การลงทะเบียนเดินป่าของท่านได้รับการบันทึกในระบบเรียบร้อยแล้ว รายละเอียดดังนี้:</p>
+            <p style="margin: 0 0 12px; font-size: 14px;">การลงทะเบียนเดินป่าของท่านได้รับการอนุมัติจากเจ้าหน้าที่อุทยานแห่งชาติแม่วางเรียบร้อยแล้ว รายละเอียดดังนี้:</p>
             <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
               <tr><td style="padding: 6px 0; color: #518E45; font-weight: bold;">รหัสอ้างอิง:</td><td style="padding: 6px 0;"><strong>${escapeHtml(bookingCode)}</strong></td></tr>
               <tr><td style="padding: 6px 0; color: #518E45; font-weight: bold;">เส้นทาง:</td><td style="padding: 6px 0;">${escapeHtml(trailName)}</td></tr>

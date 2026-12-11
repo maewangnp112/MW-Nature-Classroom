@@ -530,6 +530,12 @@ export default function App() {
           <PrintablePassModal
             booking={printablePass?.booking || null}
             isJustBooked={printablePass?.justBooked || false}
+            canSendEmail={Boolean(
+              user &&
+                isAdmin &&
+                (printablePass?.booking.status === 'approved' ||
+                  printablePass?.booking.status === 'checked_in')
+            )}
             initialEmailStatus={printablePass?.emailResult || null}
             onClose={() => setPrintablePass(null)}
           />

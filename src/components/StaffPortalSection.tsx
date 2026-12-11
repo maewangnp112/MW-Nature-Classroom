@@ -13,6 +13,7 @@ import {
   FolderUp,
   ImagePlus,
   Leaf,
+  Mail,
   MapPin,
   Pencil,
   Plus,
@@ -59,6 +60,7 @@ import {
   type TrailDifficulty,
 } from '../types/park';
 import { compressImageFileToDataUrl } from '../utils/imageUpload';
+import { sendBookingPassEmailAuto } from '../utils/bookingPdf';
 import { BookingCalendar } from './BookingCalendar';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EditBookingModal } from './EditBookingModal';
@@ -149,6 +151,7 @@ export const StaffPortalSection: React.FC<Props> = ({
   const [confirmState, setConfirmState] = useState<PendingConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
 
   // Trail Editor State
   const [editingTrail, setEditingTrail] = useState<Trail | null>(null);
@@ -271,13 +274,29 @@ export const StaffPortalSection: React.FC<Props> = ({
       await Promise.all([loadBookings(), loadMonthlyBookings()]);
       setFeedback({
         type: 'success',
-        text: `อัปเดตสถานะใบจอง ${booking.bookingCode} เรียบร้อยแล้ว`,
+        text:
+          nextStatus === 'approved'
+            ? `อนุมัติใบจอง ${booking.bookingCode} เรียบร้อยแล้ว สามารถกดปุ่ม "ส่งอีเมล" เพื่อส่งใบจอง PDF ให้นักท่องเที่ยวได้เลย`
+            : `อัปเดตสถานะใบจอง ${booking.bookingCode} เรียบร้อยแล้ว`,
       });
     } catch (err) {
       setFeedback({
         type: 'error',
         text: err instanceof Error ? err.message : 'อัปเดตสถานะไม่สำเร็จ',
       });
+    }
+  };
+
+  const handleSendOfficerEmail = async (booking: Booking) => {
+    setSendingEmailId(booking.id);
+    try {
+      const res = await sendBookingPassEmailAuto(booking);
+      setFeedback({
+        type: res.ok ? 'success' : 'error',
+        text: res.message,
+      });
+    } finally {
+      setSendingEmailId(null);
     }
   };
 
@@ -1129,6 +1148,22 @@ export const StaffPortalSection: React.FC<Props> = ({
                                     className="px-2.5 py-1 bg-[#518E45] text-white rounded text-[11px]"
                                   >
                                     อนุมัติ
+                                  </button>
+                                )}
+                                {(b.status === 'approved' ||
+                                  b.status === 'checked_in') && (
+                                  <button
+                                    type="button"
+                                    disabled={sendingEmailId === b.id}
+                                    onClick={() => void handleSendOfficerEmail(b)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#518E45] hover:bg-[#518E45]/90 text-white font-semibold rounded text-[11px] disabled:opacity-50"
+                                  >
+                                    <Mail className="w-3 h-3" />
+                                    <span>
+                                      {sendingEmailId === b.id
+                                        ? 'กำลังส่ง...'
+                                        : 'ส่งอีเมล'}
+                                    </span>
                                   </button>
                                 )}
                                 {(b.status === 'confirmed' ||
