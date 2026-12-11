@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import {
+  AlertCircle,
   CalendarPlus,
   Check,
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
   FolderUp,
   ImagePlus,
   Leaf,
+  LogOut,
   Mail,
   MapPin,
   Pencil,
@@ -20,6 +22,7 @@ import {
   Printer,
   ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
 import { PARK_OFFICIAL_INFO } from '../data/defaultParkData';
 import { useAutocompleteSuggestions } from '../hooks/useAutocompleteSuggestions';
@@ -72,6 +75,9 @@ interface Props {
   user: User | null;
   isAdmin: boolean;
   workspaceToken: string | null;
+  signingIn?: boolean;
+  authError?: string | null;
+  onClearAuthError?: () => void;
   trails: Trail[];
   modules: LearningModule[];
   ecologyEntries: EcologyEntry[];
@@ -81,6 +87,7 @@ interface Props {
   onScheduleUpdated: (nextSchedule: BookingSchedule) => void;
   onRefreshAll: () => Promise<void>;
   onSignIn: (requestConsent?: boolean) => Promise<void>;
+  onSignOut?: () => Promise<void>;
   onPrintPass: (booking: Booking) => void;
   onPrintDailyRoster: (payload: {
     dateLabel: string;
@@ -111,6 +118,9 @@ export const StaffPortalSection: React.FC<Props> = ({
   user,
   isAdmin,
   workspaceToken,
+  signingIn = false,
+  authError = null,
+  onClearAuthError,
   trails,
   modules,
   ecologyEntries,
@@ -120,6 +130,7 @@ export const StaffPortalSection: React.FC<Props> = ({
   onScheduleUpdated,
   onRefreshAll,
   onSignIn,
+  onSignOut,
   onPrintPass,
   onPrintDailyRoster,
 }) => {
@@ -788,15 +799,59 @@ export const StaffPortalSection: React.FC<Props> = ({
             และส่งออกหรือพิมพ์รายชื่อผู้จองเดินป่าประจำวัน
           </p>
           {user && !isAdmin && (
-            <p className="text-xs text-red-800 bg-red-50 border border-red-200 inline-block px-4 py-2 rounded-lg">
-              บัญชี {user.email} ยังไม่มีสิทธิ์เจ้าหน้าที่ในระบบ
-            </p>
+            <div className="max-w-lg mx-auto bg-amber-50 border border-amber-300 text-amber-950 rounded-xl px-4 py-3 text-xs space-y-2">
+              <p>
+                บัญชี <span className="font-mono font-semibold">{user.email}</span>{' '}
+                {user.emailVerified
+                  ? 'ยังไม่มีสิทธิ์เจ้าหน้าที่ในระบบ กรุณาเปลี่ยนเป็นบัญชีเจ้าหน้าที่ที่ได้รับสิทธิ์'
+                  : 'ยังไม่ได้ยืนยันอีเมลสำหรับสิทธิ์เจ้าหน้าที่'}
+              </p>
+              {onSignOut && (
+                <button
+                  type="button"
+                  onClick={() => void onSignOut()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-400 text-amber-900 font-semibold hover:bg-amber-100 transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>ออกจากระบบเพื่อเปลี่ยนบัญชี Google</span>
+                </button>
+              )}
+            </div>
           )}
-          <div className="pt-2 flex justify-center">
+          {authError && (
+            <div
+              role="alert"
+              className="max-w-xl mx-auto text-left bg-red-50 border border-red-300 text-red-900 rounded-xl px-4 py-3 text-xs flex items-start justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <p className="leading-relaxed">{authError}</p>
+              </div>
+              {onClearAuthError && (
+                <button
+                  type="button"
+                  onClick={onClearAuthError}
+                  aria-label="ปิดข้อความแจ้งเตือน"
+                  className="text-red-500 hover:text-red-800 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+          <div className="pt-2 flex flex-col items-center gap-2">
             <GoogleSignInButton
-              onClick={() => void onSignIn(true)}
-              label="Sign in with Google (เจ้าหน้าที่)"
+              onClick={() => void onSignIn(false)}
+              disabled={signingIn}
+              label={
+                signingIn
+                  ? 'กำลังเปิดหน้าต่าง Google Sign-In...'
+                  : 'Sign in with Google (เจ้าหน้าที่)'
+              }
             />
+            <p className="text-[11px] text-[#20372F]/60">
+              หากกดแล้วหน้าต่างไม่เด้งขึ้น กรุณาตรวจสอบว่าเบราว์เซอร์ไม่ได้บล็อก Pop-up
+            </p>
           </div>
         </div>
       </section>
@@ -824,7 +879,12 @@ export const StaffPortalSection: React.FC<Props> = ({
             {!workspaceToken && (
               <GoogleSignInButton
                 onClick={() => void onSignIn(true)}
-                label="เชื่อมต่อ Google Workspace (Drive / Sheets / Calendar)"
+                disabled={signingIn}
+                label={
+                  signingIn
+                    ? 'กำลังเชื่อมต่อ Google Workspace...'
+                    : 'เชื่อมต่อ Google Workspace (Drive / Sheets / Calendar)'
+                }
               />
             )}
             <button
@@ -837,6 +897,28 @@ export const StaffPortalSection: React.FC<Props> = ({
             </button>
           </div>
         </div>
+
+        {authError && (
+          <div
+            role="alert"
+            className="p-4 rounded-xl border bg-red-50 border-red-200 text-red-900 text-xs flex items-start justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{authError}</span>
+            </div>
+            {onClearAuthError && (
+              <button
+                type="button"
+                onClick={onClearAuthError}
+                aria-label="ปิดข้อความแจ้งเตือน"
+                className="text-red-500 hover:text-red-800 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
 
         {feedback && (
           <div

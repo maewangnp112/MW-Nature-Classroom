@@ -21,6 +21,7 @@ import {
   PARK_OFFICIAL_INFO,
 } from './data/defaultParkData';
 import {
+  formatFirebaseAuthError,
   signInWithGoogle,
   signOutGoogle,
   subscribeAuth,
@@ -55,6 +56,8 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [workspaceToken, setWorkspaceToken] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<'home' | 'fees' | 'classroom' | 'booking'>('home');
 
   const [trails, setTrails] = useState<Trail[]>(DEFAULT_TRAILS);
@@ -176,6 +179,8 @@ export default function App() {
   }, [refreshUserBookings]);
 
   const handleSignIn = async (requestConsent = false) => {
+    setAuthError(null);
+    setSigningIn(true);
     try {
       const res = await signInWithGoogle(requestConsent);
       setUser(res.user);
@@ -189,6 +194,18 @@ export default function App() {
       await refreshUserBookings(res.user.uid);
     } catch (err) {
       console.error('Sign in failed:', err);
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthError(null);
+    try {
+      await signOutGoogle();
+    } catch (err) {
+      console.error('Sign out failed:', err);
     }
   };
 
@@ -423,6 +440,9 @@ export default function App() {
                   user={user}
                   isAdmin={isAdmin}
                   workspaceToken={workspaceToken}
+                  signingIn={signingIn}
+                  authError={authError}
+                  onClearAuthError={() => setAuthError(null)}
                   trails={trails}
                   modules={modules}
                   ecologyEntries={ecologyEntries}
@@ -432,6 +452,7 @@ export default function App() {
                   onScheduleUpdated={setBookingSchedule}
                   onRefreshAll={refreshPublicData}
                   onSignIn={handleSignIn}
+                  onSignOut={handleSignOut}
                   onPrintPass={(bk) => handleOpenPrintablePass(bk, false)}
                   onPrintDailyRoster={(payload) => setPrintableDailyRoster(payload)}
                 />

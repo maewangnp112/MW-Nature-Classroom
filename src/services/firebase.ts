@@ -22,9 +22,12 @@ export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
 ];
 
-const googleProvider = new GoogleAuthProvider();
-WORKSPACE_SCOPES.forEach((scope) => googleProvider.addScope(scope));
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+const basicGoogleProvider = new GoogleAuthProvider();
+basicGoogleProvider.setCustomParameters({ prompt: 'select_account' });
+
+const workspaceGoogleProvider = new GoogleAuthProvider();
+WORKSPACE_SCOPES.forEach((scope) => workspaceGoogleProvider.addScope(scope));
+workspaceGoogleProvider.setCustomParameters({ prompt: 'consent select_account' });
 
 // Store Google Workspace OAuth access token strictly in memory (never in localStorage/sessionStorage)
 let cachedWorkspaceToken: string | null = null;
@@ -117,14 +120,12 @@ export async function signInWithGoogle(requestWorkspaceConsent = false): Promise
 }> {
   isSigningIn = true;
   try {
-    if (requestWorkspaceConsent) {
-      googleProvider.setCustomParameters({ prompt: 'consent select_account' });
-    } else {
-      googleProvider.setCustomParameters({ prompt: 'select_account' });
-    }
-    const result = await signInWithPopup(auth, googleProvider);
+    const provider = requestWorkspaceConsent
+      ? workspaceGoogleProvider
+      : basicGoogleProvider;
+    const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (credential?.accessToken) {
+    if (credential?.accessToken && requestWorkspaceConsent) {
       cachedWorkspaceToken = credential.accessToken;
     }
     return {
@@ -133,6 +134,37 @@ export async function signInWithGoogle(requestWorkspaceConsent = false): Promise
     };
   } finally {
     isSigningIn = false;
+  }
+}
+
+export function formatFirebaseAuthError(error: unknown): string {
+  const errObj = error as { code?: string; message?: string } | null;
+  const code = typeof errObj?.code === 'string' ? errObj.code : '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+  switch (code) {
+    case 'auth/popup-blocked':
+      return 'เบราว์เซอร์บล็อกหน้าต่างเข้าสู่ระบบ Google (Popup) กรุณาอนุญาต Pop-up สำหรับเว็บไซต์นี้ หรือเปิดเว็บนี้ในแท็บเบราว์เซอร์ใหม่โดยตรงแล้วลองอีกครั้ง';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'หน้าต่างเข้าสู่ระบบถูกปิดก่อนดำเนินการเสร็จสิ้น กรุณากดปุ่มเข้าสู่ระบบใหม่อีกครั้ง';
+    case 'auth/unauthorized-domain':
+      return `โดเมนปัจจุบัน (${host || 'unknown'}) ยังไม่ได้รับอนุญาตใน Firebase Authentication > Settings > Authorized domains กรุณาเพิ่มโดเมนนี้ใน Firebase Console ก่อนเข้าสู่ระบบ`;
+    case 'auth/operation-not-allowed':
+      return 'ยังไม่ได้เปิดใช้งาน Google Sign-In ใน Firebase Console (Authentication > Sign-in method)';
+    case 'auth/network-request-failed':
+      return 'ไม่สามารถเชื่อมต่อเครือข่ายกับระบบยืนยันตัวตนของ Google ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่';
+    case 'auth/account-exists-with-different-credential':
+      return 'อีเมลนี้ถูกเชื่อมไว้กับวิธีเข้าสู่ระบบอื่นอยู่แล้ว';
+    default: {
+      const msg =
+        error instanceof Error
+          ? error.message
+          : typeof errObj?.message === 'string'
+            ? errObj.message
+            : 'ไม่สามารถเข้าสู่ระบบด้วย Google ได้';
+      return code ? `เข้าสู่ระบบไม่สำเร็จ (${code}): ${msg}` : msg;
+    }
   }
 }
 
