@@ -25,6 +25,8 @@
         "endPointLabel": { "type": "string", "minLength": 0, "maxLength": 120 },
         "startUtm": { "type": "string", "minLength": 0, "maxLength": 80 },
         "endUtm": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "requiresBooking": { "type": "boolean" },
+        "openPeriodText": { "type": "string", "minLength": 0, "maxLength": 300 },
         "isActive": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
@@ -153,6 +155,10 @@
         "maxDate": { "type": "string", "minLength": 0, "maxLength": 10 },
         "note": { "type": "string", "minLength": 0, "maxLength": 400 },
         "timeSlots": { "type": "array" },
+        "parkOpenHoursText": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "annualClosureEnabled": { "type": "boolean" },
+        "annualClosureMonths": { "type": "array" },
+        "annualClosureNote": { "type": "string", "minLength": 0, "maxLength": 300 },
         "updatedAt": { "type": "string", "format": "date-time" },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
       },

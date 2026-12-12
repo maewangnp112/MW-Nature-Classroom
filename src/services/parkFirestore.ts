@@ -29,7 +29,9 @@ import {
   clampString,
   DATE_PATTERN,
   extractYouTubeVideoId,
-  isDateBookable,
+  formatAnnualClosureSummary,
+  getDateAvailabilityStatus,
+  isTrailWalkInNoBooking,
   normalizeYouTubeWatchUrl,
   sanitizeId,
   type AdminUser,
@@ -130,6 +132,19 @@ function sanitizeTimeSlotsList(raw: unknown): string[] {
   return cleaned.length > 0 ? cleaned : [...TIME_SLOTS];
 }
 
+function sanitizeClosureMonthsList(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [3, 4];
+  return Array.from(
+    new Set(
+      raw
+        .map((m) => Math.round(Number(m)))
+        .filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
+    )
+  )
+    .sort((a, b) => a - b)
+    .slice(0, 12);
+}
+
 export async function fetchBookingSchedule(): Promise<BookingSchedule> {
   try {
     const snap = await getDoc(doc(db, 'bookingSettings', 'global'));
@@ -144,6 +159,19 @@ export async function fetchBookingSchedule(): Promise<BookingSchedule> {
       maxDate: typeof raw.maxDate === 'string' ? raw.maxDate : '',
       note: typeof raw.note === 'string' ? raw.note : '',
       timeSlots: sanitizeTimeSlotsList(raw.timeSlots),
+      parkOpenHoursText:
+        typeof raw.parkOpenHoursText === 'string' && raw.parkOpenHoursText.trim()
+          ? raw.parkOpenHoursText.trim()
+          : DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText,
+      annualClosureEnabled:
+        typeof raw.annualClosureEnabled === 'boolean'
+          ? raw.annualClosureEnabled
+          : true,
+      annualClosureMonths: sanitizeClosureMonthsList(raw.annualClosureMonths),
+      annualClosureNote:
+        typeof raw.annualClosureNote === 'string'
+          ? raw.annualClosureNote
+          : DEFAULT_BOOKING_SCHEDULE.annualClosureNote,
       updatedAt: raw.updatedAt,
       updatedBy: raw.updatedBy,
     };
@@ -172,6 +200,18 @@ export async function saveBookingScheduleOfficer(
     schedule.maxDate && DATE_PATTERN.test(schedule.maxDate) ? schedule.maxDate : '';
   const note = schedule.note ? clampString(schedule.note, 400) : '';
   const cleanTimeSlots = sanitizeTimeSlotsList(schedule.timeSlots);
+  const parkOpenHoursText =
+    clampString(schedule.parkOpenHoursText || '', 200) ||
+    DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText ||
+    'เปิดบริการทุกวัน 08:00 – 16:30 น.';
+  const annualClosureEnabled = schedule.annualClosureEnabled !== false;
+  const annualClosureMonths = Array.isArray(schedule.annualClosureMonths)
+    ? sanitizeClosureMonthsList(schedule.annualClosureMonths)
+    : [3, 4];
+  const annualClosureNote =
+    schedule.annualClosureNote !== undefined
+      ? clampString(schedule.annualClosureNote, 300)
+      : '';
 
   const payload = {
     id: 'global',
@@ -182,6 +222,10 @@ export async function saveBookingScheduleOfficer(
     maxDate,
     note,
     timeSlots: cleanTimeSlots,
+    parkOpenHoursText,
+    annualClosureEnabled,
+    annualClosureMonths,
+    annualClosureNote,
     updatedAt: serverTimestamp(),
     updatedBy: officerUid,
   };
@@ -197,6 +241,10 @@ export async function saveBookingScheduleOfficer(
       maxDate,
       note,
       timeSlots: cleanTimeSlots,
+      parkOpenHoursText,
+      annualClosureEnabled,
+      annualClosureMonths,
+      annualClosureNote,
       updatedBy: officerUid,
     };
   } catch (error) {
@@ -487,8 +535,25 @@ export async function createTrekBooking(params: {
     throw new Error('รูปแบบวันที่ไม่ถูกต้อง');
   }
 
+  if (isTrailWalkInNoBooking(params.trail)) {
+    throw new Error(
+      `เส้นทาง "${params.trail.name}" เปิดให้เข้าชมได้ตามห้วงเวลาให้บริการโดยไม่ต้องจองล่วงหน้า`
+    );
+  }
+
   const schedule = await fetchBookingSchedule();
-  if (!isDateBookable(cleanDate, schedule, getTodayLocalIso())) {
+  const availability = getDateAvailabilityStatus(
+    cleanDate,
+    schedule,
+    getTodayLocalIso()
+  );
+  if (availability === 'annual_closure') {
+    const closureSummary = formatAnnualClosureSummary(schedule);
+    throw new Error(
+      `วันที่ ${cleanDate} อยู่ในช่วงปิดเพื่อฟื้นฟูทรัพยากรธรรมชาติประจำปี (${closureSummary})`
+    );
+  }
+  if (availability !== 'open') {
     throw new Error(
       `วันที่ ${cleanDate} ยังไม่ได้เปิดให้จองตามกำหนดการของอุทยานฯ กรุณาเลือกวันเปิดจองบนปฏิทิน`
     );
@@ -830,6 +895,7 @@ export async function saveTrailOfficer(trail: Trail, officerUid: string): Promis
     durationText: clampString(trail.durationText, 80),
     difficulty: trail.difficulty,
     maxDailyQuota: Math.min(500, Math.max(1, Math.round(Number(trail.maxDailyQuota) || 20))),
+    requiresBooking: trail.requiresBooking !== false,
     isActive: Boolean(trail.isActive),
     updatedAt: serverTimestamp(),
     updatedBy: officerUid,
@@ -854,6 +920,7 @@ export async function saveTrailOfficer(trail: Trail, officerUid: string): Promis
   if (trail.placeId?.trim()) payload.placeId = clampString(trail.placeId, 200);
   if (trail.placeAddress?.trim()) payload.placeAddress = clampString(trail.placeAddress, 300);
   if (trail.trailCategory?.trim()) payload.trailCategory = clampString(trail.trailCategory, 80);
+  if (trail.openPeriodText?.trim()) payload.openPeriodText = clampString(trail.openPeriodText, 300);
   if (trail.startPointLabel?.trim()) payload.startPointLabel = clampString(trail.startPointLabel, 120);
   if (trail.endPointLabel?.trim()) payload.endPointLabel = clampString(trail.endPointLabel, 120);
   if (trail.startUtm?.trim()) payload.startUtm = clampString(trail.startUtm, 80);

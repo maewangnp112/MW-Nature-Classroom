@@ -7,15 +7,19 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Leaf,
   Lock,
   Plus,
+  RotateCcw,
   Trash2,
   Unlock,
 } from 'lucide-react';
-import { TIME_SLOTS } from '../data/defaultParkData';
+import { DEFAULT_BOOKING_SCHEDULE, TIME_SLOTS } from '../data/defaultParkData';
 import { saveBookingScheduleOfficer } from '../services/parkFirestore';
 import {
-  isDateBookable,
+  formatAnnualClosureSummary,
+  getDateAvailabilityStatus,
+  THAI_MONTH_FULL_NAMES,
   type BookingSchedule,
   type BookingScheduleMode,
 } from '../types/park';
@@ -26,19 +30,20 @@ interface Props {
   onSaved: (nextSchedule: BookingSchedule) => Promise<void> | void;
 }
 
-const THAI_MONTHS = [
-  'มกราคม',
-  'กุมภาพันธ์',
-  'มีนาคม',
-  'เมษายน',
-  'พฤษภาคม',
-  'มิถุนายน',
-  'กรกฎาคม',
-  'สิงหาคม',
-  'กันยายน',
-  'ตุลาคม',
-  'พฤศจิกายน',
-  'ธันวาคม',
+const THAI_MONTHS = [...THAI_MONTH_FULL_NAMES];
+const THAI_MONTHS_SHORT = [
+  'ม.ค.',
+  'ก.พ.',
+  'มี.ค.',
+  'เม.ย.',
+  'พ.ค.',
+  'มิ.ย.',
+  'ก.ค.',
+  'ส.ค.',
+  'ก.ย.',
+  'ต.ค.',
+  'พ.ย.',
+  'ธ.ค.',
 ];
 
 const WEEKDAYS = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
@@ -79,6 +84,24 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
       ? schedule.timeSlots
       : [...TIME_SLOTS]
   );
+  const [parkOpenHoursText, setParkOpenHoursText] = useState<string>(
+    schedule.parkOpenHoursText ||
+      DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText ||
+      'เปิดบริการทุกวัน 08:00 – 16:30 น.'
+  );
+  const [annualClosureEnabled, setAnnualClosureEnabled] = useState<boolean>(
+    schedule.annualClosureEnabled !== false
+  );
+  const [annualClosureMonths, setAnnualClosureMonths] = useState<number[]>(() =>
+    Array.isArray(schedule.annualClosureMonths)
+      ? schedule.annualClosureMonths
+      : [3, 4]
+  );
+  const [annualClosureNote, setAnnualClosureNote] = useState<string>(
+    schedule.annualClosureNote !== undefined
+      ? schedule.annualClosureNote
+      : DEFAULT_BOOKING_SCHEDULE.annualClosureNote || ''
+  );
   const [newTimeSlot, setNewTimeSlot] = useState('');
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{
@@ -98,6 +121,22 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
         ? schedule.timeSlots
         : [...TIME_SLOTS]
     );
+    setParkOpenHoursText(
+      schedule.parkOpenHoursText ||
+        DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText ||
+        'เปิดบริการทุกวัน 08:00 – 16:30 น.'
+    );
+    setAnnualClosureEnabled(schedule.annualClosureEnabled !== false);
+    setAnnualClosureMonths(
+      Array.isArray(schedule.annualClosureMonths)
+        ? schedule.annualClosureMonths
+        : [3, 4]
+    );
+    setAnnualClosureNote(
+      schedule.annualClosureNote !== undefined
+        ? schedule.annualClosureNote
+        : DEFAULT_BOOKING_SCHEDULE.annualClosureNote || ''
+    );
   }, [schedule]);
 
   const draftSchedule: BookingSchedule = useMemo(
@@ -110,8 +149,29 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
       maxDate,
       note,
       timeSlots,
+      parkOpenHoursText,
+      annualClosureEnabled,
+      annualClosureMonths,
+      annualClosureNote,
     }),
-    [mode, openDates, closedDates, minDate, maxDate, note, timeSlots]
+    [
+      mode,
+      openDates,
+      closedDates,
+      minDate,
+      maxDate,
+      note,
+      timeSlots,
+      parkOpenHoursText,
+      annualClosureEnabled,
+      annualClosureMonths,
+      annualClosureNote,
+    ]
+  );
+
+  const closureSummaryText = useMemo(
+    () => formatAnnualClosureSummary(draftSchedule),
+    [draftSchedule]
   );
 
   const [year, monthIndex] = useMemo(() => {
@@ -264,6 +324,13 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
           maxDate,
           note,
           timeSlots: validSlots,
+          parkOpenHoursText:
+            parkOpenHoursText.trim() ||
+            DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText ||
+            'เปิดบริการทุกวัน 08:00 – 16:30 น.',
+          annualClosureEnabled,
+          annualClosureMonths,
+          annualClosureNote: annualClosureNote.trim(),
         },
         officerUid
       );
@@ -271,7 +338,7 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
       await onSaved(saved);
       setStatusMsg({
         type: 'success',
-        text: 'บันทึกกำหนดวันที่เปิดจองและช่วงเวลาการเดินป่าเรียบร้อยแล้ว ปฏิทินและฟอร์มจองอัปเดตทันที',
+        text: 'บันทึกเวลาเปิดบริการ กำหนดปิดฟื้นฟูประจำปี และปฏิทินการจองเรียบร้อยแล้ว ข้อมูลหน้าเว็บอัปเดตทันที',
       });
     } catch (err) {
       setStatusMsg({
@@ -320,6 +387,159 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
           {statusMsg.text}
         </div>
       )}
+
+      {/* Park Operating Hours & Annual Natural Resource Restoration Closure */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-5 bg-white border border-[#518E45]/35 rounded-xl p-5 space-y-4">
+          <div className="flex items-start gap-2.5 border-b border-stone-200 pb-3">
+            <Clock className="w-4 h-4 text-[#518E45] shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-display font-bold text-sm sm:text-base text-[#20372F]">
+                เวลาเปิด-ปิดบริการของอุทยานฯ
+              </h4>
+              <p className="text-[11px] text-[#20372F]/75">
+                แสดงบนหน้าแรก หน้าจอง และใช้เป็นห้วงเวลาให้บริการของเส้นทางศึกษาธรณีวิทยา
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-[#20372F]">
+              ข้อความเวลาเปิดบริการอุทยานแห่งชาติแม่วาง
+            </label>
+            <input
+              type="text"
+              maxLength={200}
+              value={parkOpenHoursText}
+              onChange={(e) => setParkOpenHoursText(e.target.value)}
+              placeholder="เช่น เปิดบริการทุกวัน 08:00 – 16:30 น."
+              className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-xs text-[#20372F] focus:outline-none focus:border-[#20372F]"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="text-[#20372F]/75">ตัวอย่างด่วน:</span>
+            {[
+              'เปิดบริการทุกวัน 08:00 – 16:30 น.',
+              'เปิดบริการทุกวัน 08:30 – 16:30 น.',
+              'เปิดบริการทุกวัน 06:00 – 17:00 น.',
+            ].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setParkOpenHoursText(preset)}
+                className={`px-2 py-1 rounded border text-[11px] transition-colors ${
+                  parkOpenHoursText === preset
+                    ? 'bg-[#20372F] border-[#20372F] text-[#F1CA30] font-semibold'
+                    : 'bg-[#F9F6EB] border-[#518E45]/30 text-[#20372F] hover:bg-[#F1CA30]/25'
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 bg-white border border-[#518E45]/35 rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-200 pb-3">
+            <div className="flex items-start gap-2.5">
+              <Leaf className="w-4 h-4 text-[#518E45] shrink-0 mt-0.5" />
+              <div>
+                <h4 className="font-display font-bold text-sm sm:text-base text-[#20372F]">
+                  กำหนดการปิดเพื่อฟื้นฟูทรัพยากรธรรมชาติประจำปี
+                </h4>
+                <p className="text-[11px] text-[#20372F]/75">
+                  ค่าปกติของอุทยานฯ จะปิดฟื้นฟูช่วงเดือนมีนาคมและเมษายนของทุกปี สามารถเลือกปรับเดือนและข้อความประกาศได้
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAnnualClosureEnabled(true);
+                setAnnualClosureMonths([3, 4]);
+                if (!annualClosureNote.trim()) {
+                  setAnnualClosureNote(
+                    DEFAULT_BOOKING_SCHEDULE.annualClosureNote || ''
+                  );
+                }
+              }}
+              className="inline-flex items-center gap-1 text-[11px] text-[#518E45] hover:underline font-medium"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>ตั้งค่าปกติ (มี.ค.–เม.ย.)</span>
+            </button>
+          </div>
+
+          <label className="flex items-center gap-2.5 text-xs font-semibold text-[#20372F] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={annualClosureEnabled}
+              onChange={(e) => setAnnualClosureEnabled(e.target.checked)}
+              className="h-4 w-4 accent-[#518E45]"
+            />
+            <span>เปิดใช้การปิดฟื้นฟูทรัพยากรธรรมชาติประจำปี (ล็อกการจองบนปฏิทินในเดือนที่เลือก)</span>
+          </label>
+
+          {annualClosureEnabled && (
+            <div className="space-y-3 pt-1">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <span className="text-xs font-medium text-[#20372F]">
+                    เลือกเดือนที่ปิดฟื้นฟูประจำปี:
+                  </span>
+                  <span className="text-xs font-semibold text-[#518E45]">
+                    {closureSummaryText
+                      ? `ปิดประจำปี: ${closureSummaryText}`
+                      : 'ยังไม่ได้เลือกเดือนที่ปิด'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+                  {THAI_MONTHS_SHORT.map((shortName, idx) => {
+                    const monthNum = idx + 1;
+                    const picked = annualClosureMonths.includes(monthNum);
+                    return (
+                      <button
+                        key={monthNum}
+                        type="button"
+                        onClick={() => {
+                          setAnnualClosureMonths((prev) =>
+                            prev.includes(monthNum)
+                              ? prev.filter((m) => m !== monthNum)
+                              : [...prev, monthNum].sort((a, b) => a - b)
+                          );
+                        }}
+                        className={`py-1.5 px-2 rounded-lg border text-xs font-semibold transition-colors ${
+                          picked
+                            ? 'bg-[#20372F] border-[#20372F] text-[#F1CA30]'
+                            : 'bg-[#F9F6EB] border-[#518E45]/30 text-[#20372F] hover:border-[#518E45]'
+                        }`}
+                      >
+                        {shortName}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#20372F] mb-1">
+                  ข้อความประกาศปิดฟื้นฟูทรัพยากรประจำปี
+                </label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={annualClosureNote}
+                  onChange={(e) => setAnnualClosureNote(e.target.value)}
+                  placeholder="เช่น ปิดให้บริการประจำปีเพื่อฟื้นฟูทรัพยากรธรรมชาติและระบบนิเวศ (เดือนมีนาคม – เมษายน)"
+                  className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-xs text-[#20372F] focus:outline-none focus:border-[#20372F]"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Mode & Date Range Settings */}
       <div className="bg-white border border-[#518E45]/30 rounded-xl p-5 space-y-5">
@@ -624,22 +844,33 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
                 />
               );
             }
-            const isPast = cell.iso < todayIso;
-            const bookable = isDateBookable(cell.iso, draftSchedule, todayIso);
-            const outOfRange =
-              !isPast &&
-              ((Boolean(minDate) && cell.iso < minDate) ||
-                (Boolean(maxDate) && cell.iso > maxDate));
+            const status = getDateAvailabilityStatus(
+              cell.iso,
+              draftSchedule,
+              todayIso
+            );
+            const isPast = status === 'past';
+            const outOfRange = status === 'out_of_range';
+            const isAnnualClosure = status === 'annual_closure';
+            const bookable = status === 'open';
+            const isLocked = isPast || outOfRange || isAnnualClosure;
 
             return (
               <button
                 key={cell.iso}
                 type="button"
-                disabled={isPast || outOfRange}
+                disabled={isLocked}
+                title={
+                  isAnnualClosure
+                    ? `ปิดฟื้นฟูทรัพยากรประจำปี (${closureSummaryText})`
+                    : undefined
+                }
                 onClick={() => toggleDate(cell.iso)}
                 className={`min-h-[64px] p-2 flex flex-col justify-between text-left transition-colors ${
                   isPast || outOfRange
                     ? 'bg-stone-100 text-stone-400 cursor-not-allowed'
+                    : isAnnualClosure
+                    ? 'bg-amber-50/80 text-amber-900 cursor-not-allowed'
                     : bookable
                     ? 'bg-[#518E45]/15 hover:bg-[#518E45]/25 text-[#20372F]'
                     : 'bg-red-50/70 hover:bg-red-100/70 text-[#20372F]'
@@ -649,13 +880,15 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
                   <span className="font-mono text-xs sm:text-sm font-bold tabular-nums">
                     {cell.day}
                   </span>
-                  {!isPast && !outOfRange && (
+                  {isAnnualClosure ? (
+                    <Leaf className="w-3.5 h-3.5 text-amber-700" />
+                  ) : !isPast && !outOfRange ? (
                     bookable ? (
                       <Unlock className="w-3.5 h-3.5 text-[#518E45]" />
                     ) : (
                       <Lock className="w-3.5 h-3.5 text-red-700" />
                     )
-                  )}
+                  ) : null}
                 </div>
                 <span
                   className={`inline-block w-full text-center py-0.5 rounded text-[10px] font-semibold ${
@@ -663,6 +896,8 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
                       ? 'text-stone-400'
                       : outOfRange
                       ? 'bg-stone-200 text-stone-600'
+                      : isAnnualClosure
+                      ? 'bg-amber-200/80 text-amber-950'
                       : bookable
                       ? 'bg-[#518E45] text-white'
                       : 'bg-red-100 text-red-800'
@@ -672,6 +907,8 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
                     ? 'ผ่านแล้ว'
                     : outOfRange
                     ? 'นอกช่วงวัน'
+                    : isAnnualClosure
+                    ? 'ปิดฟื้นฟู'
                     : bookable
                     ? 'เปิดจอง'
                     : 'ปิดจอง'}

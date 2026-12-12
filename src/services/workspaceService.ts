@@ -1,12 +1,14 @@
-import type {
-  Booking,
-  BookingRulesConfig,
-  BookingSchedule,
-  EcologyEntry,
-  LearningModule,
-  NatureHandbookItem,
-  QuizQuestion,
-  Trail,
+import {
+  formatAnnualClosureSummary,
+  isTrailWalkInNoBooking,
+  type Booking,
+  type BookingRulesConfig,
+  type BookingSchedule,
+  type EcologyEntry,
+  type LearningModule,
+  type NatureHandbookItem,
+  type QuizQuestion,
+  type Trail,
 } from '../types/park';
 
 function assertToken(token: string | null): string {
@@ -326,6 +328,8 @@ export async function backupAllDataToGoogleSheet(
           'ชื่อเส้นทาง',
           'ชื่ออังกฤษ',
           'ประเภท',
+          'การจองล่วงหน้า',
+          'ห้วงเวลาเปิดให้บริการ',
           'ระยะทาง(กม.)',
           'เวลาเดิน',
           'ระดับความยาก',
@@ -340,6 +344,8 @@ export async function backupAllDataToGoogleSheet(
           t.name,
           t.englishName || '',
           t.trailCategory || '',
+          isTrailWalkInNoBooking(t) ? 'ไม่ต้องจองล่วงหน้า (Walk-in)' : 'ต้องจองคิวล่วงหน้า',
+          t.openPeriodText || '',
           String(t.distanceKm),
           t.durationText,
           t.difficulty,
@@ -409,6 +415,10 @@ export async function backupAllDataToGoogleSheet(
     {
       title: 'ตั้งค่ากำหนดวันเวลาจอง',
       rows: [
+        ['เวลาเปิด-ปิดบริการของอุทยานฯ', payload.bookingSchedule.parkOpenHoursText || 'เปิดบริการทุกวัน 08:00 – 16:30 น.'],
+        ['ปิดเพื่อฟื้นฟูทรัพยากรประจำปี', payload.bookingSchedule.annualClosureEnabled === false ? 'ปิดใช้งาน' : 'เปิดใช้งาน'],
+        ['เดือนที่ปิดฟื้นฟูประจำปี', formatAnnualClosureSummary(payload.bookingSchedule) || 'ไม่มี'],
+        ['ข้อความประกาศปิดฟื้นฟูประจำปี', payload.bookingSchedule.annualClosureNote || ''],
         ['โหมดเปิดจอง', payload.bookingSchedule.mode],
         ['วันเริ่มต้นเปิดจอง', payload.bookingSchedule.minDate || '-'],
         ['วันสิ้นสุดเปิดจอง', payload.bookingSchedule.maxDate || '-'],

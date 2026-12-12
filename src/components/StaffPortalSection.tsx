@@ -67,7 +67,9 @@ import {
 } from '../services/workspaceService';
 import {
   extractYouTubeVideoId,
+  formatAnnualClosureSummary,
   isSafeHttpUrl,
+  isTrailWalkInNoBooking,
   sanitizeId,
   type BackupSheetConfig,
   type Booking,
@@ -547,6 +549,16 @@ export const StaffPortalSection: React.FC<Props> = ({
   };
 
   // ─── Trail Editor Handlers ──────────────────────────────────────────────────
+  const buildDefaultWalkInPeriodText = () => {
+    const hours =
+      bookingSchedule.parkOpenHoursText ||
+      PARK_OFFICIAL_INFO.hoursTh;
+    const closure = formatAnnualClosureSummary(bookingSchedule);
+    return closure
+      ? `${hours} (ไม่ต้องจองล่วงหน้า) · ปิดฟื้นฟูทรัพยากรประจำปี เดือน${closure}`
+      : `${hours} (ไม่ต้องจองล่วงหน้า)`;
+  };
+
   const openNewTrail = () => {
     setEditingTrail({
       id: `trail-${Date.now()}`,
@@ -557,6 +569,8 @@ export const StaffPortalSection: React.FC<Props> = ({
       durationText: '2 – 3 ชั่วโมง',
       difficulty: 'ปานกลาง',
       trailCategory: 'เดินป่าระยะไกล',
+      requiresBooking: true,
+      openPeriodText: '',
       maxDailyQuota: 25,
       elevationM: 700,
       highlights: [],
@@ -568,7 +582,11 @@ export const StaffPortalSection: React.FC<Props> = ({
   };
 
   const openEditTrail = (t: Trail) => {
-    setEditingTrail({ ...t });
+    setEditingTrail({
+      ...t,
+      requiresBooking: !isTrailWalkInNoBooking(t),
+      openPeriodText: t.openPeriodText || '',
+    });
     setTrailHighlightsText((t.highlights || []).join('\n'));
     setPlaceQuery('');
   };
@@ -1659,13 +1677,23 @@ export const StaffPortalSection: React.FC<Props> = ({
                       maxLength={80}
                       list="trail-category-presets"
                       value={editingTrail.trailCategory || ''}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const nextCat = e.target.value;
+                        const isGeo = nextCat.includes('ธรณีวิทยา');
                         setEditingTrail({
                           ...editingTrail,
-                          trailCategory: e.target.value,
-                        })
-                      }
-                      placeholder="เช่น เดินป่าระยะไกล หรือ ศึกษาธรรมชาติระยะสั้น"
+                          trailCategory: nextCat,
+                          ...(isGeo
+                            ? {
+                                requiresBooking: false,
+                                openPeriodText:
+                                  editingTrail.openPeriodText?.trim() ||
+                                  buildDefaultWalkInPeriodText(),
+                              }
+                            : {}),
+                        });
+                      }}
+                      placeholder="เช่น เดินป่าระยะไกล หรือ เส้นทางศึกษาธรณีวิทยา"
                       className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
                     />
                     <datalist id="trail-category-presets">
@@ -1683,12 +1711,18 @@ export const StaffPortalSection: React.FC<Props> = ({
                         <button
                           key={preset}
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const isGeo = preset.includes('ธรณีวิทยา');
                             setEditingTrail({
                               ...editingTrail,
                               trailCategory: preset,
-                            })
-                          }
+                              requiresBooking: !isGeo,
+                              openPeriodText: isGeo
+                                ? editingTrail.openPeriodText?.trim() ||
+                                  buildDefaultWalkInPeriodText()
+                                : editingTrail.openPeriodText || '',
+                            });
+                          }}
                           className={`px-2 py-0.5 rounded border text-[11px] transition-colors ${
                             editingTrail.trailCategory === preset
                               ? 'bg-[#20372F] border-[#20372F] text-[#F1CA30] font-semibold'
@@ -1703,6 +1737,9 @@ export const StaffPortalSection: React.FC<Props> = ({
                   <div>
                     <label className="block text-xs font-medium text-[#20372F] mb-1">
                       โควตาสูงสุดต่อวัน (ท่าน)
+                      {editingTrail.requiresBooking === false
+                        ? ' — ไม่ใช้จำกัดคิวเมื่อปิดการจอง'
+                        : ''}
                     </label>
                     <input
                       type="number"
@@ -1718,6 +1755,65 @@ export const StaffPortalSection: React.FC<Props> = ({
                       }
                       className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm font-mono tabular-nums"
                     />
+                  </div>
+                  <div className="sm:col-span-2 bg-[#F9F6EB] p-4 rounded-xl border border-[#518E45]/35 space-y-3">
+                    <label className="flex items-start gap-2.5 text-xs text-[#20372F] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editingTrail.requiresBooking !== false}
+                        onChange={(e) => {
+                          const needBooking = e.target.checked;
+                          setEditingTrail({
+                            ...editingTrail,
+                            requiresBooking: needBooking,
+                            openPeriodText:
+                              !needBooking && !editingTrail.openPeriodText?.trim()
+                                ? buildDefaultWalkInPeriodText()
+                                : editingTrail.openPeriodText,
+                          });
+                        }}
+                        className="mt-0.5 accent-[#518E45]"
+                      />
+                      <span>
+                        <strong>ต้องจองคิวล่วงหน้า</strong>{' '}
+                        <span className="text-[#20372F]/80">
+                          (ยกเลิกการติ๊กสำหรับเส้นทางศึกษาธรณีวิทยา หรือเส้นทางที่เข้าชมได้เลยโดยไม่ต้องจอง ระบบจะแสดงห้วงเวลาเปิดให้บริการแทนปุ่มจอง)
+                        </span>
+                      </span>
+                    </label>
+
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs font-medium text-[#20372F]">
+                          ห้วงเวลาที่เปิดให้บริการ (เช่น เวลาเปิด–ปิด และช่วงปิดฟื้นฟูประจำปี)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingTrail({
+                              ...editingTrail,
+                              openPeriodText: buildDefaultWalkInPeriodText(),
+                            })
+                          }
+                          className="text-[11px] text-[#518E45] hover:underline font-medium"
+                        >
+                          ดึงเวลาเปิดอุทยานฯ &amp; ปิดฟื้นฟูปัจจุบัน
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={300}
+                        value={editingTrail.openPeriodText || ''}
+                        onChange={(e) =>
+                          setEditingTrail({
+                            ...editingTrail,
+                            openPeriodText: e.target.value,
+                          })
+                        }
+                        placeholder="เช่น เปิดให้เข้าชมทุกวัน 08:00 – 16:30 น. (ไม่ต้องจองล่วงหน้า) · ปิดฟื้นฟูประจำปี เดือนมีนาคม – เมษายน"
+                        className="w-full px-3 py-2 bg-white border border-[#518E45]/40 rounded-lg text-xs text-[#20372F]"
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-[#20372F] mb-1">
@@ -1988,7 +2084,9 @@ export const StaffPortalSection: React.FC<Props> = ({
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {trails.map((t) => (
+              {trails.map((t) => {
+                const walkIn = isTrailWalkInNoBooking(t);
+                return (
                 <div
                   key={t.id}
                   className="bg-white border border-[#518E45]/30 rounded-xl p-5 space-y-3 flex flex-col justify-between"
@@ -1997,7 +2095,7 @@ export const StaffPortalSection: React.FC<Props> = ({
                     <div className="flex items-center justify-between text-xs text-[#518E45]">
                       <span>{t.isActive ? 'เปิดให้บริการ' : 'ปิดชั่วคราว'}</span>
                       <span className="font-mono tabular-nums">
-                        โควตา {t.maxDailyQuota}/วัน
+                        {walkIn ? 'ไม่ต้องจองล่วงหน้า' : `โควตา ${t.maxDailyQuota}/วัน`}
                       </span>
                     </div>
                     <p className="text-[11px] font-semibold text-[#518E45]">
@@ -2006,6 +2104,11 @@ export const StaffPortalSection: React.FC<Props> = ({
                     <h4 className="font-serif font-semibold text-base text-[#20372F]">
                       {t.name}
                     </h4>
+                    {t.openPeriodText && (
+                      <p className="text-[11px] text-[#20372F] bg-[#F9F6EB] px-2.5 py-1.5 rounded-md border border-[#518E45]/25">
+                        {t.openPeriodText}
+                      </p>
+                    )}
                     <p className="text-xs text-stone-600 line-clamp-3">
                       {t.description}
                     </p>
@@ -2040,7 +2143,8 @@ export const StaffPortalSection: React.FC<Props> = ({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

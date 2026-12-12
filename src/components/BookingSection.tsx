@@ -5,10 +5,13 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  CalendarClock,
   Car,
   CheckCircle2,
+  Clock,
   Download,
   Info,
+  Leaf,
   Pencil,
   Plus,
   Printer,
@@ -27,7 +30,9 @@ import {
   updateBookingStatus,
 } from '../services/parkFirestore';
 import {
-  isDateBookable,
+  formatAnnualClosureSummary,
+  getDateAvailabilityStatus,
+  isTrailWalkInNoBooking,
   type Booking,
   type BookingRulesConfig,
   type BookingSchedule,
@@ -118,8 +123,27 @@ export const BookingSection: React.FC<Props> = ({
   onBackHome,
 }) => {
   const activeTrails = trails.filter((t) => t.isActive);
+  const bookableTrails = activeTrails.filter(
+    (t) => !isTrailWalkInNoBooking(t)
+  );
+  const walkInTrails = activeTrails.filter((t) => isTrailWalkInNoBooking(t));
   const selectedTrail =
-    activeTrails.find((t) => t.id === selectedTrailId) || activeTrails[0];
+    bookableTrails.find((t) => t.id === selectedTrailId) ||
+    bookableTrails[0] ||
+    activeTrails[0];
+
+  const openHoursText =
+    bookingSchedule.parkOpenHoursText || PARK_OFFICIAL_INFO.hoursTh;
+  const closureSummary = formatAnnualClosureSummary(bookingSchedule);
+
+  useEffect(() => {
+    if (
+      bookableTrails.length > 0 &&
+      !bookableTrails.some((t) => t.id === selectedTrailId)
+    ) {
+      onChangeTrailId(bookableTrails[0].id);
+    }
+  }, [bookableTrails, selectedTrailId, onChangeTrailId]);
 
   const [calendarMonth, setCalendarMonth] = useState<string>(() =>
     (selectedDate || new Date().toISOString().slice(0, 10)).slice(0, 7)
@@ -206,11 +230,12 @@ export const BookingSection: React.FC<Props> = ({
     ).padStart(2, '0')}`;
   })();
 
-  const isSelectedDateOpen = isDateBookable(
+  const selectedDateStatus = getDateAvailabilityStatus(
     selectedDate,
     bookingSchedule,
     todayIso
   );
+  const isSelectedDateOpen = selectedDateStatus === 'open';
 
   const remainingSlots = selectedTrail
     ? Math.max(0, selectedTrail.maxDailyQuota - bookedCount)
@@ -278,13 +303,17 @@ export const BookingSection: React.FC<Props> = ({
     setSuccessMsg(null);
     setParticipantWarning(null);
 
-    if (!selectedTrail) {
-      setErrorMsg('กรุณาเลือกเส้นทางศึกษาธรรมชาติ');
+    if (!selectedTrail || isTrailWalkInNoBooking(selectedTrail)) {
+      setErrorMsg(
+        'กรุณาเลือกเส้นทางเดินป่าที่เปิดรับจองคิวล่วงหน้า (เส้นทางศึกษาธรณีวิทยาสามารถเข้าชมได้โดยไม่ต้องจอง)'
+      );
       return;
     }
     if (!isSelectedDateOpen) {
       setErrorMsg(
-        `วันที่ ${selectedDate} ยังไม่ได้เปิดให้จองตามกำหนดการของอุทยานฯ กรุณาเลือกวันเปิดจองบนปฏิทิน`
+        selectedDateStatus === 'annual_closure' && closureSummary
+          ? `วันที่ ${selectedDate} อยู่ในช่วงปิดเพื่อฟื้นฟูทรัพยากรธรรมชาติประจำปี (${closureSummary}) กรุณาเลือกเดือนอื่นที่เปิดให้บริการบนปฏิทิน`
+          : `วันที่ ${selectedDate} ยังไม่ได้เปิดให้จองตามกำหนดการของอุทยานฯ กรุณาเลือกวันเปิดจองบนปฏิทิน`
       );
       return;
     }
@@ -419,10 +448,10 @@ export const BookingSection: React.FC<Props> = ({
             {/* Step 1: Visual Trail Selector */}
             <div className="rounded-xl bg-white border border-[#518E45]/35 p-6 space-y-4 shadow-xs">
               <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                1. เลือกเส้นทางเดินป่า
+                1. เลือกเส้นทางเดินป่า (เฉพาะเส้นทางที่ต้องจองคิวล่วงหน้า)
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {activeTrails.map((t) => {
+                {bookableTrails.map((t) => {
                   const active = selectedTrail?.id === t.id;
                   return (
                     <button
@@ -451,10 +480,60 @@ export const BookingSection: React.FC<Props> = ({
                   );
                 })}
               </div>
+
+              {walkInTrails.length > 0 && (
+                <div className="rounded-xl bg-[#F9F6EB] border border-[#518E45]/30 p-4 space-y-2.5">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#20372F]">
+                    <CalendarClock className="w-4 h-4 text-[#518E45] shrink-0" />
+                    <span>
+                      เส้นทางศึกษาธรณีวิทยา &amp; เส้นทางเข้าชมได้โดยไม่ต้องจองล่วงหน้า
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {walkInTrails.map((wt) => (
+                      <div
+                        key={wt.id}
+                        className="text-xs bg-white rounded-lg border border-[#518E45]/25 px-3 py-2 flex flex-col gap-0.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[#20372F]">
+                            {wt.name}
+                          </span>
+                          <span className="text-[11px] font-medium text-[#518E45]">
+                            {wt.trailCategory || 'เส้นทางศึกษาธรณีวิทยา'} · {wt.distanceKm} กม.
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-[#20372F]/80">
+                          ห้วงเวลาเปิดให้บริการ:{' '}
+                          {wt.openPeriodText?.trim() ||
+                            (closureSummary
+                              ? `${openHoursText} (ไม่ต้องจองล่วงหน้า) · ปิดฟื้นฟูประจำปี เดือน${closureSummary}`
+                              : `${openHoursText} (ไม่ต้องจองล่วงหน้า)`)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Step 2: Interactive Tourist Availability Calendar */}
             <div className="space-y-2">
+              <div className="p-3.5 rounded-xl bg-white border border-[#518E45]/30 text-xs text-[#20372F] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Clock className="w-4 h-4 text-[#518E45] shrink-0" />
+                  <span>{openHoursText}</span>
+                </span>
+                {closureSummary && (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-amber-900">
+                    <Leaf className="w-4 h-4 text-amber-700 shrink-0" />
+                    <span>
+                      {bookingSchedule.annualClosureNote ||
+                        `ปิดฟื้นฟูทรัพยากรธรรมชาติประจำปี: เดือน${closureSummary}`}
+                    </span>
+                  </span>
+                )}
+              </div>
               {bookingSchedule.note && (
                 <div className="p-3 rounded-xl bg-[#F1CA30]/20 border border-[#F1CA30] text-xs text-[#20372F] font-medium flex items-center gap-2">
                   <Info className="w-4 h-4 text-[#20372F] shrink-0" />
@@ -877,9 +956,9 @@ export const BookingSection: React.FC<Props> = ({
 
                   {!isSelectedDateOpen && (
                     <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-900 font-medium">
-                      วันที่ {selectedDate}{' '}
-                      ยังไม่ได้เปิดให้จองตามตารางของอุทยานฯ
-                      กรุณาเลือกวันเปิดจองบนปฏิทินด้านบน
+                      {selectedDateStatus === 'annual_closure' && closureSummary
+                        ? `วันที่ ${selectedDate} อยู่ในช่วงปิดเพื่อฟื้นฟูทรัพยากรธรรมชาติประจำปี (${closureSummary}) กรุณาเลือกเดือนอื่นที่เปิดให้บริการบนปฏิทินด้านบน`
+                        : `วันที่ ${selectedDate} ยังไม่ได้เปิดให้จองตามตารางของอุทยานฯ กรุณาเลือกวันเปิดจองบนปฏิทินด้านบน`}
                     </div>
                   )}
 

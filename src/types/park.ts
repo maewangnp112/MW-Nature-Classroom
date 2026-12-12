@@ -23,6 +23,8 @@ export interface Trail {
   endPointLabel?: string;
   startUtm?: string;
   endUtm?: string;
+  requiresBooking?: boolean;
+  openPeriodText?: string;
   isActive: boolean;
   updatedAt?: unknown;
   updatedBy?: string;
@@ -173,8 +175,133 @@ export interface BookingSchedule {
   maxDate?: string;
   note?: string;
   timeSlots?: string[];
+  parkOpenHoursText?: string;
+  annualClosureEnabled?: boolean;
+  annualClosureMonths?: number[];
+  annualClosureNote?: string;
   updatedAt?: unknown;
   updatedBy?: string;
+}
+
+export const THAI_MONTH_FULL_NAMES = [
+  'มกราคม',
+  'กุมภาพันธ์',
+  'มีนาคม',
+  'เมษายน',
+  'พฤษภาคม',
+  'มิถุนายน',
+  'กรกฎาคม',
+  'สิงหาคม',
+  'กันยายน',
+  'ตุลาคม',
+  'พฤศจิกายน',
+  'ธันวาคม',
+] as const;
+
+export function isTrailWalkInNoBooking(trail: Trail): boolean {
+  if (trail.requiresBooking === false) return true;
+  if (trail.requiresBooking === true) return false;
+  const cat = (trail.trailCategory || '').trim();
+  return cat.includes('ธรณีวิทยา');
+}
+
+export function getAnnualClosureMonths(
+  schedule: BookingSchedule | null | undefined
+): number[] {
+  if (schedule && schedule.annualClosureEnabled === false) return [];
+  if (schedule && Array.isArray(schedule.annualClosureMonths)) {
+    return Array.from(
+      new Set(
+        schedule.annualClosureMonths
+          .map((m) => Math.round(Number(m)))
+          .filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
+      )
+    ).sort((a, b) => a - b);
+  }
+  return [3, 4];
+}
+
+export function formatThaiMonthRangeList(months: number[]): string {
+  const clean = Array.from(
+    new Set(months.filter((m) => Number.isInteger(m) && m >= 1 && m <= 12))
+  ).sort((a, b) => a - b);
+  if (clean.length === 0) return '';
+  if (clean.length === 12) return 'ตลอดทั้งปี';
+  const groups: number[][] = [];
+  for (const m of clean) {
+    const last = groups[groups.length - 1];
+    if (last && last[last.length - 1] === m - 1) {
+      last.push(m);
+    } else {
+      groups.push([m]);
+    }
+  }
+  return groups
+    .map((g) =>
+      g.length >= 2
+        ? `${THAI_MONTH_FULL_NAMES[g[0] - 1]} – ${THAI_MONTH_FULL_NAMES[g[g.length - 1] - 1]}`
+        : THAI_MONTH_FULL_NAMES[g[0] - 1]
+    )
+    .join(', ');
+}
+
+export function formatAnnualClosureSummary(
+  schedule: BookingSchedule | null | undefined
+): string {
+  const closed = getAnnualClosureMonths(schedule);
+  if (closed.length === 0) return '';
+  return formatThaiMonthRangeList(closed);
+}
+
+export function isDateInAnnualClosure(
+  dateIso: string,
+  schedule: BookingSchedule | null | undefined
+): boolean {
+  if (!DATE_PATTERN.test(dateIso)) return false;
+  const closedMonths = getAnnualClosureMonths(schedule);
+  if (closedMonths.length === 0) return false;
+  const month = Number(dateIso.slice(5, 7));
+  return closedMonths.includes(month);
+}
+
+export type DateAvailabilityStatus =
+  | 'past'
+  | 'out_of_range'
+  | 'annual_closure'
+  | 'closed'
+  | 'open';
+
+export function getDateAvailabilityStatus(
+  dateIso: string,
+  schedule: BookingSchedule | null | undefined,
+  todayIso: string
+): DateAvailabilityStatus {
+  if (!DATE_PATTERN.test(dateIso)) return 'closed';
+  if (dateIso < todayIso) return 'past';
+  if (!schedule) {
+    return isDateInAnnualClosure(dateIso, null) ? 'annual_closure' : 'open';
+  }
+  if (
+    schedule.minDate &&
+    DATE_PATTERN.test(schedule.minDate) &&
+    dateIso < schedule.minDate
+  ) {
+    return 'out_of_range';
+  }
+  if (
+    schedule.maxDate &&
+    DATE_PATTERN.test(schedule.maxDate) &&
+    dateIso > schedule.maxDate
+  ) {
+    return 'out_of_range';
+  }
+  if (isDateInAnnualClosure(dateIso, schedule)) {
+    return 'annual_closure';
+  }
+  if (schedule.mode === 'only_open_dates') {
+    return schedule.openDates.includes(dateIso) ? 'open' : 'closed';
+  }
+  return schedule.closedDates.includes(dateIso) ? 'closed' : 'open';
 }
 
 export function isDateBookable(
@@ -182,19 +309,7 @@ export function isDateBookable(
   schedule: BookingSchedule | null | undefined,
   todayIso: string
 ): boolean {
-  if (!DATE_PATTERN.test(dateIso)) return false;
-  if (dateIso < todayIso) return false;
-  if (!schedule) return true;
-  if (schedule.minDate && DATE_PATTERN.test(schedule.minDate) && dateIso < schedule.minDate) {
-    return false;
-  }
-  if (schedule.maxDate && DATE_PATTERN.test(schedule.maxDate) && dateIso > schedule.maxDate) {
-    return false;
-  }
-  if (schedule.mode === 'only_open_dates') {
-    return schedule.openDates.includes(dateIso);
-  }
-  return !schedule.closedDates.includes(dateIso);
+  return getDateAvailabilityStatus(dateIso, schedule, todayIso) === 'open';
 }
 
 export const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;

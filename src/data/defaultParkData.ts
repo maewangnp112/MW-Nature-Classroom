@@ -72,6 +72,10 @@ export const DEFAULT_BOOKING_SCHEDULE: BookingSchedule = {
   maxDate: '',
   note: '',
   timeSlots: TIME_SLOTS,
+  parkOpenHoursText: 'เปิดบริการทุกวัน 08:00 – 16:30 น.',
+  annualClosureEnabled: true,
+  annualClosureMonths: [3, 4],
+  annualClosureNote: 'ปิดให้บริการประจำปีเพื่อฟื้นฟูทรัพยากรธรรมชาติและระบบนิเวศ (เดือนมีนาคม – เมษายน)',
 };
 
 export const DEFAULT_TRAILS: Trail[] = [
@@ -80,6 +84,7 @@ export const DEFAULT_TRAILS: Trail[] = [
     name: 'เส้นทางเดินป่าน้ำตกม่านฟ้า',
     englishName: 'Marn Fah Waterfall Trail',
     trailCategory: 'เดินป่าระยะไกล',
+    requiresBooking: true,
     description:
       'เริ่มต้นที่ฝายแม่ตืน ผ่านป่าเต็งรัง ป่าเบญจพรรณ และลำธารใสตลอดสาย พักรับประทานอาหารกลางวันท่ามกลางม่านน้ำตก พร้อม 6 จุดเรียนรู้ระบบนิเวศท้องถิ่น (บุกคางคก ต้นไทร และปูเจ้าพ่อหลวง)',
     distanceKm: 8.79,
@@ -104,6 +109,7 @@ export const DEFAULT_TRAILS: Trail[] = [
     name: 'เส้นทางเดินป่าดอยต๊อด',
     englishName: 'Doi Tod Trail',
     trailCategory: 'เดินป่าระยะไกล',
+    requiresBooking: true,
     description:
       'เริ่มต้นจากหน่วยพิทักษ์ มว.1 (ห้วยต้นตึง) เดินลัดเลาะสันเขาชมหน้าผาตะกอนโบราณอายุ 3–5 ล้านปี ชาฤๅษี นกกางเขนดง และพันธุ์ไม้หายาก พร้อม 4 จุดเรียนรู้ธรณีสัณฐาน',
     distanceKm: 12.54,
@@ -126,10 +132,13 @@ export const DEFAULT_TRAILS: Trail[] = [
   {
     id: 'pha-chor-trail',
     name: 'เส้นทางศึกษาธรรมชาติผาช่อ',
-    englishName: 'Pha Chor Nature Study Trail',
-    trailCategory: 'ศึกษาธรรมชาติระยะสั้น',
+    englishName: 'Pha Chor Geological Nature Trail',
+    trailCategory: 'เส้นทางศึกษาธรณีวิทยา',
+    requiresBooking: false,
+    openPeriodText:
+      'เปิดให้เข้าชมทุกวัน 08:00 – 16:30 น. (ไม่ต้องจองล่วงหน้า) · ปิดฟื้นฟูทรัพยากรประจำปี เดือนมีนาคม – เมษายน',
     description:
-      'เส้นทางศึกษาธรรมชาติระยะสั้น ชมประติมากรรมหน้าผาตะกอนแม่น้ำโบราณอายุ 3–5 ล้านปี เรียนรู้ประวัติศาสตร์ทางธรณีวิทยาและการกัดเซาะตามธรรมชาติของลุ่มน้ำปิง-แม่วาง',
+      'เส้นทางศึกษาธรณีวิทยาและธรรมชาติระยะสั้น ชมประติมากรรมหน้าผาตะกอนแม่น้ำโบราณอายุ 3–5 ล้านปี เรียนรู้ประวัติศาสตร์ทางธรณีวิทยาและการกัดเซาะตามธรรมชาติของลุ่มน้ำปิง-แม่วาง',
     distanceKm: 1.8,
     durationText: '1–1.5 ชม.',
     difficulty: 'ง่าย',
@@ -140,7 +149,7 @@ export const DEFAULT_TRAILS: Trail[] = [
     highlights: [
       'ชมหน้าผาตะกอนแม่น้ำโบราณสูงตระหง่านอายุ 3–5 ล้านปี',
       'เส้นทางเดินสะดวก เหมาะสำหรับครอบครัวและคณะศึกษาดูงาน',
-      'มีป้ายสื่อความหมายระบบนิเวศป่าเต็งรังตลอดทาง',
+      'เข้าชมได้ตามเวลาทำการอุทยานฯ โดยไม่ต้องจองคิวล่วงหน้า',
     ],
     imageUrl: '/src/assets/images/hero_maewang_forest_1796963020210.jpg',
     isActive: true,
@@ -148,10 +157,13 @@ export const DEFAULT_TRAILS: Trail[] = [
   {
     id: 'kio-suea-ten-trail',
     name: 'เส้นทางศึกษาธรรมชาติกิ่วเสือเต้น',
-    englishName: 'Kio Suea Ten Nature Study Trail',
-    trailCategory: 'ศึกษาธรรมชาติระยะสั้น',
+    englishName: 'Kio Suea Ten Geological Trail',
+    trailCategory: 'เส้นทางศึกษาธรณีวิทยา',
+    requiresBooking: false,
+    openPeriodText:
+      'เปิดให้เข้าชมทุกวัน 08:00 – 16:30 น. (ไม่ต้องจองล่วงหน้า) · ปิดฟื้นฟูทรัพยากรประจำปี เดือนมีนาคม – เมษายน',
     description:
-      'เส้นทางเดินชมธรรมชาติและจุดชมวิวธรณีสัณฐานอันโดดเด่น สัมผัสระบบนิเวศป่าเบญจพรรณ ตาน้ำธรรมชาติ และวิถีการอนุรักษ์ป่าชุมชนรอบเขตอุทยานฯ',
+      'เส้นทางศึกษาธรณีวิทยาและจุดชมวิวธรณีสัณฐานอันโดดเด่น สัมผัสระบบนิเวศป่าเบญจพรรณ ตาน้ำธรรมชาติ และวิถีการอนุรักษ์ป่าชุมชนรอบเขตอุทยานฯ',
     distanceKm: 1.5,
     durationText: '1–1.5 ชม.',
     difficulty: 'ง่าย',
@@ -161,7 +173,7 @@ export const DEFAULT_TRAILS: Trail[] = [
     endPointLabel: 'จุดชมวิวกิ่วเสือเต้น',
     highlights: [
       'จุดชมวิวธรณีสัณฐานและร่องรอยเสือเต้นตามตำนานท้องถิ่น',
-      'เส้นทางระยะสั้น เดินง่าย ปลอดภัย พร้อมเจ้าหน้าที่ให้คำแนะนำ',
+      'เส้นทางระยะสั้น เดินง่าย ปลอดภัย เข้าชมได้ไม่ต้องจองล่วงหน้า',
       'จุดเรียนรู้ต้นไม้เจ้าบ้านและสิ่งมีชีวิตขนาดเล็ก',
     ],
     imageUrl: '/src/assets/images/classroom_learning_hall_1796963022469.jpg',

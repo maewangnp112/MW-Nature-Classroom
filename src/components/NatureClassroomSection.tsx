@@ -21,11 +21,16 @@ import {
   DEFAULT_HANDBOOK_ITEMS,
   PARK_OFFICIAL_INFO,
 } from '../data/defaultParkData';
-import type {
-  EcologyEntry,
-  GalleryPhoto,
-  LearningModule,
-  NatureHandbookItem,
+import {
+  formatAnnualClosureSummary,
+  isDateInAnnualClosure,
+  isTrailWalkInNoBooking,
+  type BookingSchedule,
+  type EcologyEntry,
+  type GalleryPhoto,
+  type LearningModule,
+  type NatureHandbookItem,
+  type Trail,
 } from '../types/park';
 import { SafeImage } from './SafeImage';
 
@@ -34,6 +39,8 @@ interface Props {
   handbookItems?: NatureHandbookItem[];
   ecologyEntries: EcologyEntry[];
   gallery: GalleryPhoto[];
+  trails?: Trail[];
+  bookingSchedule?: BookingSchedule;
   onStartBooking: () => void;
   onExploreClassroom: () => void;
   onOpenClassroomPage: () => void;
@@ -72,12 +79,33 @@ export const NatureClassroomSection: React.FC<Props> = ({
   handbookItems,
   ecologyEntries,
   gallery,
+  trails = [],
+  bookingSchedule,
   onStartBooking,
   onExploreClassroom,
   onOpenClassroomPage,
   onOpenFeesPage,
 }) => {
   const [guideTab, setGuideTab] = useState<GuideTab>('prep');
+  const openHoursText =
+    bookingSchedule?.parkOpenHoursText || PARK_OFFICIAL_INFO.hoursTh;
+  const closureSummary = formatAnnualClosureSummary(bookingSchedule);
+  const now = new Date();
+  const todayLocalIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(now.getDate()).padStart(2, '0')}`;
+  const isAnnualClosureToday = isDateInAnnualClosure(
+    todayLocalIso,
+    bookingSchedule
+  );
+  const activeTrailsList = trails.filter((t) => t.isActive);
+  const bookableTrailsList = activeTrailsList.filter(
+    (t) => !isTrailWalkInNoBooking(t)
+  );
+  const walkInTrailsList = activeTrailsList.filter((t) =>
+    isTrailWalkInNoBooking(t)
+  );
   const entries =
     ecologyEntries.length > 0 ? ecologyEntries : DEFAULT_ECOLOGY_ENTRIES;
   const activeHandbook =
@@ -134,7 +162,9 @@ export const NatureClassroomSection: React.FC<Props> = ({
                 className="h-12 sm:h-14 w-auto rounded-md object-contain p-0 border border-[#F1CA30]/70 shrink-0"
               />
               <span className="text-xs sm:text-sm font-medium text-[#F9F6EB]">
-                เปิดเดินป่าตามปกติ · ฤดูกาลท่องเที่ยว · {PARK_OFFICIAL_INFO.parkNameTh}
+                {isAnnualClosureToday && closureSummary
+                  ? `ช่วงปิดฟื้นฟูทรัพยากรธรรมชาติประจำปี (เดือน${closureSummary}) · ${PARK_OFFICIAL_INFO.parkNameTh}`
+                  : `เปิดบริการตามปกติ · ${PARK_OFFICIAL_INFO.parkNameTh}`}
               </span>
             </div>
 
@@ -176,7 +206,15 @@ export const NatureClassroomSection: React.FC<Props> = ({
             </div>
 
             <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#F9F6EB]/85">
-              <span>{PARK_OFFICIAL_INFO.hoursTh}</span>
+              <span>{openHoursText}</span>
+              {closureSummary && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#F1CA30]">
+                    ปิดฟื้นฟูประจำปี: เดือน{closureSummary}
+                  </span>
+                </>
+              )}
               <span aria-hidden="true">·</span>
               <span>{PARK_OFFICIAL_INFO.locationTh}</span>
               <span aria-hidden="true">·</span>
@@ -208,22 +246,50 @@ export const NatureClassroomSection: React.FC<Props> = ({
 
             <div className="grid grid-cols-2 gap-4">
               <div className="rounded-xl bg-[#20372F]/90 border border-[#518E45]/50 p-5 flex flex-col gap-1">
-                <span className="text-xs text-[#F9F6EB]/85">เส้นทางเดินป่าระยะไกล</span>
-                <span className="font-display text-2xl font-bold text-white tabular-nums">
-                  2 เส้นทาง
+                <span className="text-xs text-[#F9F6EB]/85">
+                  เส้นทางเดินป่า (จองคิว)
                 </span>
-                <span className="text-xs text-[#F1CA30]">
-                  น้ำตกม่านฟ้า · ดอยต๊อด
+                <span className="font-display text-2xl font-bold text-white tabular-nums">
+                  {bookableTrailsList.length > 0
+                    ? `${bookableTrailsList.length} เส้นทาง`
+                    : '2 เส้นทาง'}
+                </span>
+                <span className="text-xs text-[#F1CA30] truncate">
+                  {bookableTrailsList.length > 0
+                    ? bookableTrailsList
+                        .map((t) =>
+                          t.name
+                            .replace('เส้นทางเดินป่า', '')
+                            .replace('เส้นทางศึกษาธรรมชาติ', '')
+                            .trim()
+                        )
+                        .slice(0, 2)
+                        .join(' · ')
+                    : 'น้ำตกม่านฟ้า · ดอยต๊อด'}
                 </span>
               </div>
 
               <div className="rounded-xl bg-[#20372F]/90 border border-[#518E45]/50 p-5 flex flex-col gap-1">
-                <span className="text-xs text-[#F9F6EB]/85">เส้นทางศึกษาธรรมชาติ</span>
-                <span className="font-display text-2xl font-bold text-white tabular-nums">
-                  2 เส้นทาง
+                <span className="text-xs text-[#F9F6EB]/85">
+                  เส้นทางธรณีฯ (ไม่ต้องจอง)
                 </span>
-                <span className="text-xs text-[#F1CA30]">
-                  ผาช่อ · กิ่วเสือเต้น
+                <span className="font-display text-2xl font-bold text-white tabular-nums">
+                  {walkInTrailsList.length > 0
+                    ? `${walkInTrailsList.length} เส้นทาง`
+                    : '2 เส้นทาง'}
+                </span>
+                <span className="text-xs text-[#F1CA30] truncate">
+                  {walkInTrailsList.length > 0
+                    ? walkInTrailsList
+                        .map((t) =>
+                          t.name
+                            .replace('เส้นทางศึกษาธรรมชาติ', '')
+                            .replace('เส้นทางเดินป่า', '')
+                            .trim()
+                        )
+                        .slice(0, 2)
+                        .join(' · ')
+                    : 'ผาช่อ · กิ่วเสือเต้น'}
                 </span>
               </div>
             </div>

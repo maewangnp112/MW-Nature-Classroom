@@ -1,6 +1,10 @@
 import React, { useMemo } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
-import { isDateBookable, type Booking, type BookingSchedule } from '../types/park';
+import {
+  getDateAvailabilityStatus,
+  type Booking,
+  type BookingSchedule,
+} from '../types/park';
 
 const THAI_MONTHS = [
   'มกราคม',
@@ -216,9 +220,16 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             const booked = monthlyQuotas[cell.iso] || 0;
             const remaining = Math.max(0, maxDailyQuota - booked);
             const isFull = remaining <= 0;
-            const isOpenBySchedule = isDateBookable(cell.iso, schedule, todayIso);
-            const isClosedBySchedule = !isPast && !isOpenBySchedule;
-            const isDisabled = isPast || isFull || isClosedBySchedule;
+            const availStatus = getDateAvailabilityStatus(
+              cell.iso,
+              schedule,
+              todayIso
+            );
+            const isAnnualClosure = availStatus === 'annual_closure';
+            const isOpenBySchedule = availStatus === 'open';
+            const isClosedBySchedule = !isPast && !isOpenBySchedule && !isAnnualClosure;
+            const isDisabled =
+              isPast || isFull || isAnnualClosure || isClosedBySchedule;
             const isLow =
               isOpenBySchedule &&
               remaining > 0 &&
@@ -265,6 +276,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                   {isPast ? (
                     <span className="block text-[10px] text-[#20372F]/40">
                       —
+                    </span>
+                  ) : isAnnualClosure ? (
+                    <span className="inline-block w-full text-center py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-900">
+                      ปิดฟื้นฟู
                     </span>
                   ) : isClosedBySchedule ? (
                     <span className="inline-block w-full text-center py-0.5 rounded text-[10px] font-medium bg-stone-200 text-stone-600">
@@ -373,6 +388,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-xs bg-red-100 border border-red-300" />
               <span>เต็มแล้ว</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-amber-100 border border-amber-300" />
+              <span>ปิดฟื้นฟูประจำปี</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-xs bg-stone-200 border border-stone-300" />

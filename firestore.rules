@@ -63,6 +63,7 @@ service cloud.firestore {
           'difficulty', 'maxDailyQuota', 'elevationM', 'highlights', 'imageUrl',
           'lat', 'lng', 'placeId', 'placeAddress', 'trailCategory',
           'startPointLabel', 'endPointLabel', 'startUtm', 'endUtm',
+          'requiresBooking', 'openPeriodText',
           'isActive', 'updatedAt', 'updatedBy'
         ]) &&
         isValidId(data.id) &&
@@ -85,6 +86,8 @@ service cloud.firestore {
         (!('endPointLabel' in data) || (data.endPointLabel is string && data.endPointLabel.size() <= 120)) &&
         (!('startUtm' in data) || (data.startUtm is string && data.startUtm.size() <= 80)) &&
         (!('endUtm' in data) || (data.endUtm is string && data.endUtm.size() <= 80)) &&
+        (!('requiresBooking' in data) || data.requiresBooking is bool) &&
+        (!('openPeriodText' in data) || (data.openPeriodText is string && data.openPeriodText.size() <= 300)) &&
         data.isActive is bool &&
         data.updatedAt is timestamp &&
         data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
@@ -223,7 +226,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'mode', 'openDates', 'closedDates', 'minDate', 'maxDate', 'note',
-          'timeSlots', 'updatedAt', 'updatedBy'
+          'timeSlots', 'parkOpenHoursText', 'annualClosureEnabled', 'annualClosureMonths', 'annualClosureNote',
+          'updatedAt', 'updatedBy'
         ]) &&
         isValidId(data.id) &&
         data.mode in ['open_except_closed', 'only_open_dates'] &&
@@ -240,6 +244,18 @@ service cloud.firestore {
           data.timeSlots[0].size() >= 1 &&
           data.timeSlots[0].size() <= 60
         )) &&
+        (!('parkOpenHoursText' in data) || (data.parkOpenHoursText is string && data.parkOpenHoursText.size() <= 200)) &&
+        (!('annualClosureEnabled' in data) || data.annualClosureEnabled is bool) &&
+        (!('annualClosureMonths' in data) || (
+          data.annualClosureMonths is list &&
+          data.annualClosureMonths.size() <= 12 &&
+          (data.annualClosureMonths.size() == 0 || (
+            data.annualClosureMonths[0] is int &&
+            data.annualClosureMonths[0] >= 1 &&
+            data.annualClosureMonths[0] <= 12
+          ))
+        )) &&
+        (!('annualClosureNote' in data) || (data.annualClosureNote is string && data.annualClosureNote.size() <= 300)) &&
         data.updatedAt is timestamp &&
         data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
     }

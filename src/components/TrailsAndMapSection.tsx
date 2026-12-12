@@ -1,7 +1,23 @@
 import React from 'react';
-import { ArrowRight, Clock, Compass, MapPin, Mountain, Route, TreePine } from 'lucide-react';
+import {
+  ArrowRight,
+  CalendarClock,
+  Clock,
+  Compass,
+  Leaf,
+  MapPin,
+  Mountain,
+  Route,
+  TreePine,
+} from 'lucide-react';
 import { PARK_OFFICIAL_INFO } from '../data/defaultParkData';
-import type { Trail } from '../types/park';
+import {
+  formatAnnualClosureSummary,
+  isDateInAnnualClosure,
+  isTrailWalkInNoBooking,
+  type BookingSchedule,
+  type Trail,
+} from '../types/park';
 import { SafeImage } from './SafeImage';
 
 interface Props {
@@ -10,6 +26,7 @@ interface Props {
   onSelectTrailForBooking: (trailId: string) => void;
   quotaMap: Record<string, number>;
   selectedDate: string;
+  bookingSchedule?: BookingSchedule;
 }
 
 export const TrailsAndMapSection: React.FC<Props> = ({
@@ -18,14 +35,33 @@ export const TrailsAndMapSection: React.FC<Props> = ({
   onSelectTrailForBooking,
   quotaMap,
   selectedDate,
+  bookingSchedule,
 }) => {
   const activeTrails = trails.filter((t) => t.isActive);
+  const openHoursText =
+    bookingSchedule?.parkOpenHoursText || PARK_OFFICIAL_INFO.hoursTh;
+  const closureSummary = formatAnnualClosureSummary(bookingSchedule);
+  const now = new Date();
+  const todayLocalIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(now.getDate()).padStart(2, '0')}`;
+  const isClosedToday = isDateInAnnualClosure(todayLocalIso, bookingSchedule);
+
+  const getWalkInPeriodText = (trail: Trail) => {
+    if (trail.openPeriodText?.trim()) return trail.openPeriodText.trim();
+    return closureSummary
+      ? `${openHoursText} (ไม่ต้องจองล่วงหน้า) · ปิดฟื้นฟูทรัพยากรประจำปี เดือน${closureSummary}`
+      : `${openHoursText} (ไม่ต้องจองล่วงหน้า)`;
+  };
+
   const mainTrails = activeTrails.filter((t) =>
-    t.trailCategory
+    !isTrailWalkInNoBooking(t) &&
+    (t.trailCategory
       ? t.trailCategory !== 'ศึกษาธรรมชาติระยะสั้น'
       : t.distanceKm >= 5 ||
         t.id === 'marn-fah-waterfall' ||
-        t.id === 'doi-tod-trail'
+        t.id === 'doi-tod-trail')
   );
   const shortTrails = activeTrails.filter(
     (t) => !mainTrails.some((m) => m.id === t.id)
@@ -38,23 +74,45 @@ export const TrailsAndMapSection: React.FC<Props> = ({
     >
       <div className="rounded-2xl bg-[#F9F6EB]/95 backdrop-blur-md border border-[#518E45]/35 p-6 sm:p-8 lg:p-10 space-y-10 shadow-xl">
         {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#518E45]/25 pb-5">
-          <div className="space-y-1.5">
-            <span className="text-xs font-semibold text-[#518E45]">
-              เส้นทางเดินป่าแนะนำ
-            </span>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#20372F]">
-              สำรวจเส้นทางเดินป่าหลักแห่งแม่วาง
-            </h2>
+        <div className="space-y-4 border-b border-[#518E45]/25 pb-5">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-[#518E45]">
+                เส้นทางเดินป่าและเส้นทางศึกษาธรณีวิทยา
+              </span>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#20372F]">
+                สำรวจเส้นทางธรรมชาติแห่งแม่วาง
+              </h2>
+            </div>
+
+            <a
+              href="#booking"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#518E45] hover:text-[#20372F] hover:underline whitespace-nowrap"
+            >
+              <span>จองรอบเดินป่าออนไลน์</span>
+              <ArrowRight className="w-4 h-4" />
+            </a>
           </div>
 
-          <a
-            href="#booking"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#518E45] hover:text-[#20372F] hover:underline whitespace-nowrap"
-          >
-            <span>จองรอบเดินป่าออนไลน์</span>
-            <ArrowRight className="w-4 h-4" />
-          </a>
+          <div className="rounded-xl bg-white border border-[#518E45]/30 px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#20372F]">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Clock className="w-4 h-4 text-[#518E45] shrink-0" />
+              <span>เวลาเปิด-ปิดบริการอุทยานฯ: {openHoursText}</span>
+            </span>
+            {closureSummary && (
+              <span
+                className={`inline-flex items-center gap-1.5 font-medium ${
+                  isClosedToday ? 'text-amber-800' : 'text-[#518E45]'
+                }`}
+              >
+                <Leaf className="w-4 h-4 shrink-0" />
+                <span>
+                  {bookingSchedule?.annualClosureNote ||
+                    `ปิดเพื่อฟื้นฟูทรัพยากรธรรมชาติประจำปี: เดือน${closureSummary}`}
+                </span>
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Main Long Trails in Deep Pine Cards */}
@@ -163,52 +221,95 @@ export const TrailsAndMapSection: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Short Nature Study Trails Strip (Pha Chor & Kio Suea Ten) */}
+        {/* Short Nature & Geological Trails Strip (Walk-in / No Booking Required or Short Trails) */}
         {shortTrails.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {shortTrails.map((trail, idx) => {
-              const booked = quotaMap[trail.id] || 0;
-              const remaining = Math.max(0, trail.maxDailyQuota - booked);
-              return (
-                <div
-                  key={trail.id}
-                  className="rounded-xl bg-white border border-[#518E45]/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div className="flex items-start gap-4">
-                    <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#F9F6EB] border border-[#518E45]/25 text-[#518E45] shrink-0">
-                      {idx % 2 === 0 ? (
-                        <Mountain className="w-6 h-6" />
-                      ) : (
-                        <TreePine className="w-6 h-6" />
-                      )}
-                    </span>
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#518E45] font-medium">
-                        <span>{trail.trailCategory || 'ศึกษาธรรมชาติระยะสั้น'}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums">
-                          {trail.distanceKm} กม. · ว่าง {remaining}/
-                          {trail.maxDailyQuota} ท่าน
-                        </span>
-                      </div>
-                      <h3 className="font-display font-semibold text-base text-[#20372F]">
-                        {trail.name}
-                      </h3>
-                      <p className="text-xs text-[#20372F]/80 leading-relaxed">
-                        {trail.description}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onSelectTrailForBooking(trail.id)}
-                    className="px-4 py-2 rounded-full bg-[#518E45] text-white text-xs font-semibold hover:bg-[#20372F] transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-display text-lg font-bold text-[#20372F]">
+                เส้นทางศึกษาธรณีวิทยาและเส้นทางระยะสั้น
+              </h3>
+              <span className="text-xs text-[#518E45] font-medium">
+                เส้นทางศึกษาธรณีวิทยาเข้าชมได้ตามห้วงเวลาเปิดให้บริการโดยไม่ต้องจองล่วงหน้า
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {shortTrails.map((trail, idx) => {
+                const walkIn = isTrailWalkInNoBooking(trail);
+                const booked = quotaMap[trail.id] || 0;
+                const remaining = Math.max(0, trail.maxDailyQuota - booked);
+                return (
+                  <div
+                    id={`trail-${trail.id}`}
+                    key={trail.id}
+                    className="rounded-xl bg-white border border-[#518E45]/35 p-5 flex flex-col justify-between gap-4"
                   >
-                    จองเส้นทาง
-                  </button>
-                </div>
-              );
-            })}
+                    <div className="flex items-start gap-4">
+                      <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#F9F6EB] border border-[#518E45]/25 text-[#518E45] shrink-0">
+                        {idx % 2 === 0 ? (
+                          <Mountain className="w-6 h-6" />
+                        ) : (
+                          <TreePine className="w-6 h-6" />
+                        )}
+                      </span>
+                      <div className="space-y-1.5 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#518E45] font-medium">
+                          <span>
+                            {trail.trailCategory || 'ศึกษาธรรมชาติระยะสั้น'}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums">
+                            {trail.distanceKm} กม. · {trail.durationText}
+                          </span>
+                          {!walkIn && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                ว่าง {remaining}/{trail.maxDailyQuota} ท่าน
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <h4 className="font-display font-semibold text-base text-[#20372F]">
+                          {trail.name}
+                        </h4>
+                        <p className="text-xs text-[#20372F]/80 leading-relaxed">
+                          {trail.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    {walkIn ? (
+                      <div className="rounded-lg bg-[#F9F6EB] border border-[#518E45]/25 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#20372F]">
+                        <CalendarClock className="w-4 h-4 text-[#518E45] shrink-0 mt-0.5" />
+                        <div className="space-y-0.5">
+                          <span className="font-semibold text-[#518E45] block">
+                            ไม่ต้องจองล่วงหน้า · ห้วงเวลาที่เปิดให้บริการ
+                          </span>
+                          <span className="text-[#20372F]/90 leading-relaxed block">
+                            {getWalkInPeriodText(trail)}
+                          </span>
+                          {isClosedToday && closureSummary && (
+                            <span className="text-amber-800 font-semibold block pt-0.5">
+                              ขณะนี้อยู่ในช่วงปิดฟื้นฟูทรัพยากรธรรมชาติประจำปี (เดือน{closureSummary})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => onSelectTrailForBooking(trail.id)}
+                          className="px-4 py-2 rounded-full bg-[#518E45] text-white text-xs font-semibold hover:bg-[#20372F] transition-colors whitespace-nowrap"
+                        >
+                          จองเส้นทาง
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -255,11 +356,20 @@ export const TrailsAndMapSection: React.FC<Props> = ({
                 <div className="space-y-2 pt-2 border-t border-[#518E45]/40">
                   {activeTrails.map((t) => {
                     const isSelected = t.id === selectedTrailId;
+                    const walkIn = isTrailWalkInNoBooking(t);
                     return (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => onSelectTrailForBooking(t.id)}
+                        onClick={() => {
+                          if (walkIn) {
+                            document
+                              .getElementById(`trail-${t.id}`)
+                              ?.scrollIntoView({ behavior: 'smooth' });
+                          } else {
+                            onSelectTrailForBooking(t.id);
+                          }
+                        }}
                         className={`w-full text-left px-3 py-2 rounded-lg border transition-colors flex items-center justify-between gap-2 text-xs ${
                           isSelected
                             ? 'bg-[#518E45] border-[#F1CA30] text-white'
@@ -270,7 +380,7 @@ export const TrailsAndMapSection: React.FC<Props> = ({
                           {t.name}
                         </span>
                         <span className="font-mono text-[#F1CA30] shrink-0 tabular-nums">
-                          {t.distanceKm} กม.
+                          {walkIn ? `ไม่ต้องจอง · ${t.distanceKm} กม.` : `${t.distanceKm} กม.`}
                         </span>
                       </button>
                     );

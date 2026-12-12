@@ -550,6 +550,8 @@ export default function App() {
                   handbookItems={handbookItems}
                   ecologyEntries={ecologyEntries}
                   gallery={gallery}
+                  trails={trails}
+                  bookingSchedule={bookingSchedule}
                   onStartBooking={() => handleOpenBookingPage()}
                   onExploreClassroom={handleOpenClassroomPage}
                   onOpenClassroomPage={handleOpenClassroomPage}
@@ -562,6 +564,7 @@ export default function App() {
                   onSelectTrailForBooking={handleSelectTrailAndBook}
                   quotaMap={quotaMap}
                   selectedDate={selectedDate}
+                  bookingSchedule={bookingSchedule}
                 />
               </div>
             )}
