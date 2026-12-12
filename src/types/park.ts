@@ -37,6 +37,7 @@ export interface LearningModule {
   content: string;
   keyTakeaways?: string[];
   imageUrl?: string;
+  youtubeUrl?: string;
   updatedAt?: unknown;
   updatedBy?: string;
 }
@@ -89,6 +90,9 @@ export interface Booking {
   notes?: string;
   status: BookingStatus;
   officerNote?: string;
+  emailSentAt?: string;
+  emailSentBy?: string;
+  emailSentTo?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -118,6 +122,42 @@ export interface QuizQuestion {
   question: string;
   options: string[];
   correctIndex: number;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export type NatureHandbookCategory = 'prep' | 'firstaid' | 'survival' | 'checklist';
+
+export interface NatureHandbookItem {
+  id: string;
+  category: NatureHandbookCategory;
+  order: number;
+  title: string;
+  detail: string;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface BookingRuleItem {
+  title: string;
+  detail: string;
+}
+
+export interface BookingRulesConfig {
+  id: string;
+  headerTitle: string;
+  rules: BookingRuleItem[];
+  feeFooterNote: string;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface BackupSheetConfig {
+  id: string;
+  spreadsheetId: string;
+  spreadsheetUrl: string;
+  lastBackedUpAt: string;
+  lastBackedUpBy: string;
   updatedAt?: unknown;
   updatedBy?: string;
 }
@@ -189,3 +229,97 @@ export function isSafeHttpUrl(url: string): boolean {
     return false;
   }
 }
+
+function unwrapYouTubeInput(rawInput: string): string {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return '';
+  const iframeSrcMatch = trimmed.match(/src=["']([^"']+)["']/i);
+  const candidate = iframeSrcMatch ? iframeSrcMatch[1].trim() : trimmed;
+  if (/^(www\.)?(youtube\.com|m\.youtube\.com|music\.youtube\.com|youtube-nocookie\.com|youtu\.be)\//i.test(candidate)) {
+    return `https://${candidate}`;
+  }
+  return candidate;
+}
+
+export function extractYouTubeVideoId(rawUrl: string): string | null {
+  const cleaned = unwrapYouTubeInput(rawUrl);
+  if (!cleaned) return null;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(cleaned)) return cleaned;
+  try {
+    const u = new URL(cleaned);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    let candidate: string | null = null;
+    if (host === 'youtu.be') {
+      candidate = u.pathname.split('/').filter(Boolean)[0] || null;
+    } else if (
+      host === 'youtube.com' ||
+      host === 'm.youtube.com' ||
+      host === 'music.youtube.com' ||
+      host === 'youtube-nocookie.com'
+    ) {
+      if (u.pathname === '/watch' || u.searchParams.has('v')) {
+        candidate = u.searchParams.get('v');
+      } else if (
+        u.pathname.startsWith('/embed/') ||
+        u.pathname.startsWith('/shorts/') ||
+        u.pathname.startsWith('/live/') ||
+        u.pathname.startsWith('/v/')
+      ) {
+        candidate = u.pathname.split('/').filter(Boolean)[1] || null;
+      }
+    }
+    if (candidate && /^[a-zA-Z0-9_-]{11}$/.test(candidate)) {
+      return candidate;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function extractYouTubeStartSeconds(rawUrl: string): number {
+  const cleaned = unwrapYouTubeInput(rawUrl);
+  if (!cleaned) return 0;
+  try {
+    const u = new URL(cleaned);
+    const rawTime = u.searchParams.get('t') || u.searchParams.get('start') || '';
+    if (!rawTime) return 0;
+    if (/^\d+$/.test(rawTime)) return Math.max(0, Number(rawTime));
+    const h = rawTime.match(/(\d+)h/i)?.[1];
+    const m = rawTime.match(/(\d+)m/i)?.[1];
+    const s = rawTime.match(/(\d+)s/i)?.[1];
+    const total = (Number(h || 0) * 3600) + (Number(m || 0) * 60) + Number(s || 0);
+    return Number.isFinite(total) ? Math.max(0, total) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function normalizeYouTubeWatchUrl(rawUrl: string): string | null {
+  const videoId = extractYouTubeVideoId(rawUrl);
+  if (!videoId) return null;
+  const start = extractYouTubeStartSeconds(rawUrl);
+  return start > 0
+    ? `https://www.youtube.com/watch?v=${videoId}&t=${start}`
+    : `https://www.youtube.com/watch?v=${videoId}`;
+}
+
+export function buildYouTubeEmbedUrl(
+  rawUrl: string,
+  useNoCookie = false
+): string | null {
+  const videoId = extractYouTubeVideoId(rawUrl);
+  if (!videoId) return null;
+  const start = extractYouTubeStartSeconds(rawUrl);
+  const host = useNoCookie ? 'www.youtube-nocookie.com' : 'www.youtube.com';
+  const params = new URLSearchParams({
+    rel: '0',
+    playsinline: '1',
+    modestbranding: '1',
+  });
+  if (start > 0) {
+    params.set('start', String(start));
+  }
+  return `https://${host}/embed/${videoId}?${params.toString()}`;
+}
+

@@ -1,4 +1,13 @@
-import type { Booking } from '../types/park';
+import type {
+  Booking,
+  BookingRulesConfig,
+  BookingSchedule,
+  EcologyEntry,
+  LearningModule,
+  NatureHandbookItem,
+  QuizQuestion,
+  Trail,
+} from '../types/park';
 
 function assertToken(token: string | null): string {
   if (!token) {
@@ -33,7 +42,8 @@ export function buildRosterRows(bookings: Booking[]): string[][] {
     'จำนวนผู้เดินป่า',
     'รายละเอียดนักท่องเที่ยวทั้งหมด (ชื่อ / อายุ / โทร / ที่อยู่ / รถ / ทะเบียน / หมายเหตุ)',
     'รับรองหลัก Leave No Trace',
-    'สถานะ',
+    'สถานะการจอง',
+    'สถานะส่งอีเมล',
     'บันทึกเพิ่มเติม',
   ];
 
@@ -63,6 +73,7 @@ export function buildRosterRows(bookings: Booking[]): string[][] {
       .join(' | '),
     b.ecoPledgeAccepted ? 'รับทราบแล้ว' : 'ยังไม่รับทราบ',
     statusLabelTh(b.status),
+    b.emailSentAt ? `ส่งแล้ว (${b.emailSentAt.slice(0, 10)})` : 'ยังไม่ส่งอีเมล',
     [b.notes, b.officerNote].filter(Boolean).join(' / '),
   ]);
 
@@ -280,5 +291,274 @@ export async function syncDayScheduleToCalendar(
   return {
     eventId: created.id,
     htmlLink: created.htmlLink,
+  };
+}
+
+export interface FullBackupPayload {
+  bookings: Booking[];
+  trails: Trail[];
+  modules: LearningModule[];
+  handbookItems: NatureHandbookItem[];
+  bookingRules: BookingRulesConfig;
+  quizQuestions: QuizQuestion[];
+  bookingSchedule: BookingSchedule;
+  ecologyEntries: EcologyEntry[];
+}
+
+export async function backupAllDataToGoogleSheet(
+  token: string | null,
+  existingSpreadsheetId: string | null | undefined,
+  payload: FullBackupPayload
+): Promise<{ spreadsheetId: string; spreadsheetUrl: string; createdNew: boolean }> {
+  const accessToken = assertToken(token);
+  const nowThai = new Date().toLocaleString('th-TH');
+
+  const sheetPayloads: { title: string; rows: string[][] }[] = [
+    {
+      title: 'รายชื่อผู้จองเดินป่า',
+      rows: buildRosterRows(payload.bookings),
+    },
+    {
+      title: 'ตั้งค่าเส้นทางเดินป่า',
+      rows: [
+        [
+          'รหัสเส้นทาง',
+          'ชื่อเส้นทาง',
+          'ชื่ออังกฤษ',
+          'ประเภท',
+          'ระยะทาง(กม.)',
+          'เวลาเดิน',
+          'ระดับความยาก',
+          'โควตา/วัน',
+          'จุดเริ่มต้น',
+          'จุดหมาย',
+          'สถานะเปิดจอง',
+          'คำอธิบาย',
+        ],
+        ...payload.trails.map((t) => [
+          t.id,
+          t.name,
+          t.englishName || '',
+          t.trailCategory || '',
+          String(t.distanceKm),
+          t.durationText,
+          t.difficulty,
+          String(t.maxDailyQuota),
+          t.startPointLabel || '',
+          t.endPointLabel || '',
+          t.isActive ? 'เปิดให้บริการ' : 'ปิดชั่วคราว',
+          t.description,
+        ]),
+      ],
+    },
+    {
+      title: 'ตั้งค่าบทเรียนฅนเดินป่า',
+      rows: [
+        ['รหัส', 'ลำดับ', 'หมวดหมู่', 'หัวข้อบทเรียน', 'คำโปรย', 'ลิงก์ YouTube', 'ข้อปฏิบัติสำคัญ', 'เนื้อหา'],
+        ...payload.modules.map((m) => [
+          m.id,
+          String(m.order),
+          m.category,
+          m.title,
+          m.subtitle || '',
+          m.youtubeUrl || '',
+          (m.keyTakeaways || []).join(' | '),
+          m.content,
+        ]),
+      ],
+    },
+    {
+      title: 'ตั้งค่าคู่มือห้องเรียนธรรมชาติ',
+      rows: [
+        ['รหัส', 'หมวดหมู่', 'ลำดับ', 'หัวข้อ', 'รายละเอียด'],
+        ...payload.handbookItems.map((h) => [
+          h.id,
+          h.category,
+          String(h.order),
+          h.title,
+          h.detail,
+        ]),
+      ],
+    },
+    {
+      title: 'ตั้งค่ากฎระเบียบใบจอง',
+      rows: [
+        ['หัวข้อใหญ่กฎระเบียบ', payload.bookingRules.headerTitle],
+        ['หมายเหตุค่าบริการด้านล่าง', payload.bookingRules.feeFooterNote],
+        ['ลำดับข้อ', 'หัวข้อกฎระเบียบ', 'รายละเอียดข้อบังคับ'],
+        ...payload.bookingRules.rules.map((r, idx) => [
+          String(idx + 1),
+          r.title,
+          r.detail,
+        ]),
+      ],
+    },
+    {
+      title: 'ตั้งค่าแบบทดสอบ',
+      rows: [
+        ['รหัส', 'ลำดับ', 'คำถาม', 'ตัวเลือกทั้งหมด', 'ลำดับคำตอบที่ถูก (เริ่ม 1)'],
+        ...payload.quizQuestions.map((q) => [
+          q.id,
+          String(q.order),
+          q.question,
+          q.options.join(' | '),
+          String((q.correctIndex || 0) + 1),
+        ]),
+      ],
+    },
+    {
+      title: 'ตั้งค่ากำหนดวันเวลาจอง',
+      rows: [
+        ['โหมดเปิดจอง', payload.bookingSchedule.mode],
+        ['วันเริ่มต้นเปิดจอง', payload.bookingSchedule.minDate || '-'],
+        ['วันสิ้นสุดเปิดจอง', payload.bookingSchedule.maxDate || '-'],
+        ['รอบเวลาเดินป่า', (payload.bookingSchedule.timeSlots || []).join(' | ')],
+        ['วันที่เปิดเฉพาะ', payload.bookingSchedule.openDates.join(', ')],
+        ['วันที่ปิดพิเศษ', payload.bookingSchedule.closedDates.join(', ')],
+        ['ประกาศเพิ่มเติม', payload.bookingSchedule.note || ''],
+        ['สำรองข้อมูลล่าสุดเมื่อ', nowThai],
+      ],
+    },
+    {
+      title: 'ตั้งค่าสารานุกรมสิ่งมีชีวิต',
+      rows: [
+        ['รหัส', 'ลำดับ', 'ชื่อสิ่งมีชีวิต', 'บทบาท', 'คำอธิบาย'],
+        ...payload.ecologyEntries.map((e) => [
+          e.id,
+          String(e.order),
+          e.name,
+          e.role,
+          e.description,
+        ]),
+      ],
+    },
+  ];
+
+  let targetSpreadsheetId = existingSpreadsheetId?.trim() || '';
+  let targetSpreadsheetUrl = targetSpreadsheetId
+    ? `https://docs.google.com/spreadsheets/d/${targetSpreadsheetId}/edit`
+    : '';
+  let createdNew = false;
+
+  if (targetSpreadsheetId) {
+    const checkRes = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+        targetSpreadsheetId
+      )}?fields=spreadsheetId,spreadsheetUrl,sheets.properties.title`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
+    if (checkRes.ok) {
+      const existingData = (await checkRes.json()) as {
+        spreadsheetId: string;
+        spreadsheetUrl: string;
+        sheets?: { properties?: { title?: string } }[];
+      };
+      targetSpreadsheetId = existingData.spreadsheetId;
+      targetSpreadsheetUrl = existingData.spreadsheetUrl;
+      const existingTitles = new Set(
+        (existingData.sheets || [])
+          .map((s) => s.properties?.title)
+          .filter((t): t is string => Boolean(t))
+      );
+      const missingSheets = sheetPayloads
+        .filter((s) => !existingTitles.has(s.title))
+        .map((s) => ({ addSheet: { properties: { title: s.title } } }));
+      if (missingSheets.length > 0) {
+        await fetch(
+          `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+            targetSpreadsheetId
+          )}:batchUpdate`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ requests: missingSheets }),
+          }
+        );
+      }
+    } else {
+      targetSpreadsheetId = '';
+    }
+  }
+
+  if (!targetSpreadsheetId) {
+    createdNew = true;
+    const createRes = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        properties: {
+          title: `ฐานข้อมูลสำรอง ห้องเรียนรู้ ฅนเดินป่า อุทยานแห่งชาติแม่วาง`,
+        },
+        sheets: sheetPayloads.map((s) => ({
+          properties: { title: s.title },
+        })),
+      }),
+    });
+    if (!createRes.ok) {
+      const errText = await createRes.text();
+      throw new Error(`ไม่สามารถสร้างไฟล์ Google Sheet สำรองข้อมูลได้ (${createRes.status}): ${errText}`);
+    }
+    const created = (await createRes.json()) as {
+      spreadsheetId: string;
+      spreadsheetUrl: string;
+    };
+    targetSpreadsheetId = created.spreadsheetId;
+    targetSpreadsheetUrl = created.spreadsheetUrl;
+  } else {
+    // Clear existing ranges first so deleted entries don't leave stale rows
+    await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+        targetSpreadsheetId
+      )}/values:batchClear`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ranges: sheetPayloads.map((s) => `'${s.title}'!A:Z`),
+        }),
+      }
+    );
+  }
+
+  const batchWriteRes = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(
+      targetSpreadsheetId
+    )}/values:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        valueInputOption: 'USER_ENTERED',
+        data: sheetPayloads.map((s) => ({
+          range: `'${s.title}'!A1`,
+          values: s.rows,
+        })),
+      }),
+    }
+  );
+
+  if (!batchWriteRes.ok) {
+    const errText = await batchWriteRes.text();
+    throw new Error(`เขียนข้อมูลสำรองลง Google Sheet ไม่สำเร็จ (${batchWriteRes.status}): ${errText}`);
+  }
+
+  return {
+    spreadsheetId: targetSpreadsheetId,
+    spreadsheetUrl: targetSpreadsheetUrl,
+    createdNew,
   };
 }

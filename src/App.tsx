@@ -1,21 +1,34 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import type { User } from 'firebase/auth';
-import { BookOpen, Calendar, Footprints, Home, LogOut, Ticket } from 'lucide-react';
+import {
+  BookOpen,
+  Calendar,
+  Footprints,
+  Home,
+  Lock,
+  LogOut,
+  ShieldCheck,
+  Ticket,
+} from 'lucide-react';
 import { BookingSection } from './components/BookingSection';
 import { ClassroomLearningPage } from './components/ClassroomLearningPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NatureClassroomSection } from './components/NatureClassroomSection';
+import { OfficerGmailComposeModal } from './components/OfficerGmailComposeModal';
 import { ParkFeesPage } from './components/ParkFeesPage';
 import { PrintableDailyRosterModal } from './components/PrintableDailyRosterModal';
 import { PrintablePassModal } from './components/PrintablePassModal';
+import { StaffLoginModal } from './components/StaffLoginModal';
 import { StaffPortalSection } from './components/StaffPortalSection';
 import { TrailsAndMapSection } from './components/TrailsAndMapSection';
 import {
+  DEFAULT_BOOKING_RULES_CONFIG,
   DEFAULT_BOOKING_SCHEDULE,
   DEFAULT_ECO_QUIZ_QUESTIONS,
   DEFAULT_ECOLOGY_ENTRIES,
   DEFAULT_GALLERY_PHOTOS,
+  DEFAULT_HANDBOOK_ITEMS,
   DEFAULT_LEARNING_MODULES,
   DEFAULT_TRAILS,
   PARK_OFFICIAL_INFO,
@@ -29,22 +42,28 @@ import {
 } from './services/firebase';
 import {
   checkIsAdminOfficer,
+  fetchBackupSheetConfig,
+  fetchBookingRulesConfig,
   fetchBookingSchedule,
   fetchDailyQuota,
   fetchEcologyEntries,
   fetchGalleryPhotos,
+  fetchHandbookItems,
   fetchLearningModules,
   fetchMyBookings,
   fetchQuizQuestions,
   fetchTrails,
+  markBookingEmailSentOfficer,
 } from './services/parkFirestore';
-import type { AutoEmailResult } from './utils/bookingPdf';
 import type {
+  BackupSheetConfig,
   Booking,
+  BookingRulesConfig,
   BookingSchedule,
   EcologyEntry,
   GalleryPhoto,
   LearningModule,
+  NatureHandbookItem,
   QuizQuestion,
   Trail,
 } from './types/park';
@@ -58,17 +77,28 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [activeView, setActiveView] = useState<'home' | 'fees' | 'classroom' | 'booking'>('home');
+  const [activeView, setActiveView] = useState<
+    'home' | 'fees' | 'classroom' | 'booking' | 'staff'
+  >('home');
 
   const [trails, setTrails] = useState<Trail[]>(DEFAULT_TRAILS);
   const [modules, setModules] = useState<LearningModule[]>(
     DEFAULT_LEARNING_MODULES
+  );
+  const [handbookItems, setHandbookItems] = useState<NatureHandbookItem[]>(
+    DEFAULT_HANDBOOK_ITEMS
   );
   const [ecologyEntries, setEcologyEntries] = useState<EcologyEntry[]>(
     DEFAULT_ECOLOGY_ENTRIES
   );
   const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>(
     DEFAULT_ECO_QUIZ_QUESTIONS
+  );
+  const [bookingRules, setBookingRules] = useState<BookingRulesConfig>(
+    DEFAULT_BOOKING_RULES_CONFIG
+  );
+  const [backupConfig, setBackupConfig] = useState<BackupSheetConfig | null>(
+    null
   );
   const [gallery, setGallery] = useState<GalleryPhoto[]>(DEFAULT_GALLERY_PHOTOS);
   const [bookingSchedule, setBookingSchedule] = useState<BookingSchedule>(
@@ -86,10 +116,15 @@ export default function App() {
     return d.toISOString().slice(0, 10);
   });
 
+  const [staffLoginOpen, setStaffLoginOpen] = useState(false);
+  const [gmailComposeBooking, setGmailComposeBooking] = useState<Booking | null>(
+    null
+  );
+  const [rosterRefreshKey, setRosterRefreshKey] = useState(0);
+
   const [printablePass, setPrintablePass] = useState<{
     booking: Booking;
     justBooked: boolean;
-    emailResult?: AutoEmailResult | null;
   } | null>(null);
   const [printableDailyRoster, setPrintableDailyRoster] = useState<{
     dateLabel: string;
@@ -121,18 +156,23 @@ export default function App() {
 
   const refreshPublicData = useCallback(async () => {
     try {
-      const [tList, mList, eList, qList, gList, sched] = await Promise.all([
-        fetchTrails(),
-        fetchLearningModules(),
-        fetchEcologyEntries(),
-        fetchQuizQuestions(),
-        fetchGalleryPhotos(),
-        fetchBookingSchedule(),
-      ]);
+      const [tList, mList, hList, eList, qList, rulesCfg, gList, sched] =
+        await Promise.all([
+          fetchTrails(),
+          fetchLearningModules(),
+          fetchHandbookItems(),
+          fetchEcologyEntries(),
+          fetchQuizQuestions(),
+          fetchBookingRulesConfig(),
+          fetchGalleryPhotos(),
+          fetchBookingSchedule(),
+        ]);
       setTrails(tList);
       setModules(mList);
+      setHandbookItems(hList);
       setEcologyEntries(eList);
       setQuizQuestions(qList);
+      setBookingRules(rulesCfg);
       setGallery(gList);
       setBookingSchedule(sched);
       await refreshQuotasForDate(tList, selectedDate);
@@ -168,11 +208,22 @@ export default function App() {
           authUser.uid,
           authUser.email,
           authUser.emailVerified
-        ).then(setIsAdmin);
+        ).then((adminOk) => {
+          setIsAdmin(adminOk);
+          if (adminOk) {
+            void fetchBackupSheetConfig()
+              .then(setBackupConfig)
+              .catch(() => setBackupConfig(null));
+          } else {
+            setBackupConfig(null);
+          }
+        });
         void refreshUserBookings(authUser.uid);
       } else {
         setIsAdmin(false);
         setMyBookings([]);
+        setBackupConfig(null);
+        setActiveView((prev) => (prev === 'staff' ? 'home' : prev));
       }
     });
     return unsubscribe;
@@ -192,6 +243,14 @@ export default function App() {
       );
       setIsAdmin(adminOk);
       await refreshUserBookings(res.user.uid);
+      if (adminOk) {
+        void fetchBackupSheetConfig()
+          .then(setBackupConfig)
+          .catch(() => setBackupConfig(null));
+        setStaffLoginOpen(false);
+        setActiveView('staff');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     } catch (err) {
       console.error('Sign in failed:', err);
       setAuthError(formatFirebaseAuthError(err));
@@ -204,6 +263,7 @@ export default function App() {
     setAuthError(null);
     try {
       await signOutGoogle();
+      setActiveView((prev) => (prev === 'staff' ? 'home' : prev));
     } catch (err) {
       console.error('Sign out failed:', err);
     }
@@ -240,18 +300,50 @@ export default function App() {
     handleOpenBookingPage(trailId);
   };
 
-  const handleOpenPrintablePass = (
+  const handleOpenPrintablePass = (booking: Booking, justBooked = false) => {
+    setPrintablePass({ booking, justBooked });
+  };
+
+  const handleMarkEmailSent = async (
     booking: Booking,
-    justBooked = false,
-    emailResult: AutoEmailResult | null = null
+    sentTo: string,
+    clear = false
   ) => {
-    setPrintablePass({ booking, justBooked, emailResult });
+    const officerEmail = user?.email || '';
+    const updatedFields = await markBookingEmailSentOfficer(
+      booking.id,
+      officerEmail,
+      sentTo,
+      clear
+    );
+    const updatedBooking: Booking = {
+      ...booking,
+      ...updatedFields,
+    };
+    setGmailComposeBooking((prev) =>
+      prev && prev.id === booking.id ? updatedBooking : prev
+    );
+    setPrintablePass((prev) =>
+      prev && prev.booking.id === booking.id
+        ? { ...prev, booking: updatedBooking }
+        : prev
+    );
+    setRosterRefreshKey((k) => k + 1);
+  };
+
+  const handleOpenStaffCorner = () => {
+    if (user && isAdmin) {
+      setActiveView((prev) => (prev === 'staff' ? 'home' : 'staff'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setStaffLoginOpen(true);
+    }
   };
 
   return (
     <ErrorBoundary>
       <APIProvider apiKey={MAPS_API_KEY} language="th" region="TH">
-        <div className="relative min-h-screen flex flex-col text-[#20372F]">
+        <div className="relative min-h-screen flex flex-col text-[#20372F] print:block print:min-h-0">
           {/* Fixed Lush Botanical Foliage Page Background */}
           <div
             aria-hidden="true"
@@ -283,7 +375,7 @@ export default function App() {
             </div>
           )}
 
-          {/* Deep Pine 3-Zone App Shell Header with Official Park Logo */}
+          {/* Deep Pine 3-Zone App Shell Header (Clean Public Visitor Navigation) */}
           <header className="no-print sticky top-0 z-40 bg-[#20372F]/95 backdrop-blur-md text-[#F9F6EB] border-b border-[#518E45]/40">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-6">
               {/* Zone 1: Brand with Official Mae Wang National Park Logo */}
@@ -307,10 +399,10 @@ export default function App() {
                 </div>
               </button>
 
-              {/* Zone 2: Clean Single-Line Typography Navigation (5 Concise Items) */}
+              {/* Zone 2: Clean Single-Line Public Navigation */}
               <nav
                 aria-label="เมนูหลัก"
-                className="hidden lg:flex items-center gap-6 text-sm font-medium"
+                className="hidden lg:flex items-center gap-7 text-sm font-medium"
               >
                 <button
                   type="button"
@@ -352,13 +444,6 @@ export default function App() {
                 >
                   อัตราค่าบริการ
                 </button>
-                <button
-                  type="button"
-                  onClick={() => navigateHomeToSection('staff-portal')}
-                  className="text-[#F9F6EB] hover:text-[#F1CA30] py-1 transition-colors whitespace-nowrap shrink-0"
-                >
-                  สำหรับเจ้าหน้าที่
-                </button>
               </nav>
 
               {/* Zone 3: 1 Primary CTA */}
@@ -376,7 +461,14 @@ export default function App() {
           </header>
 
           {/* Main Content */}
-          <main id="top" className="flex-1 space-y-14 pb-20">
+          <main
+            id="top"
+            className={`flex-1 space-y-14 pb-20 ${
+              printablePass || printableDailyRoster
+                ? 'print:hidden'
+                : 'print:pb-0 print:space-y-0'
+            }`}
+          >
             {activeView === 'fees' ? (
               <div className="no-print">
                 <ParkFeesPage
@@ -401,6 +493,7 @@ export default function App() {
                   selectedDate={selectedDate}
                   onChangeDate={setSelectedDate}
                   bookingSchedule={bookingSchedule}
+                  bookingRulesConfig={bookingRules}
                   myBookings={myBookings}
                   onRefreshBookings={async () => {
                     if (user) await refreshUserBookings(user.uid);
@@ -414,49 +507,63 @@ export default function App() {
                   onBackHome={() => navigateHomeToSection('top')}
                 />
               </div>
+            ) : activeView === 'staff' && user && isAdmin ? (
+              <StaffPortalSection
+                user={user}
+                isAdmin={isAdmin}
+                workspaceToken={workspaceToken}
+                signingIn={signingIn}
+                authError={authError}
+                onClearAuthError={() => setAuthError(null)}
+                trails={trails}
+                modules={modules}
+                handbookItems={handbookItems}
+                ecologyEntries={ecologyEntries}
+                quizQuestions={quizQuestions}
+                bookingRules={bookingRules}
+                backupConfig={backupConfig}
+                gallery={gallery}
+                bookingSchedule={bookingSchedule}
+                rosterRefreshKey={rosterRefreshKey}
+                onScheduleUpdated={setBookingSchedule}
+                onBackupCompleted={setBackupConfig}
+                onBookingDeleted={(deletedId) => {
+                  setPrintablePass((prev) =>
+                    prev && prev.booking.id === deletedId ? null : prev
+                  );
+                  setGmailComposeBooking((prev) =>
+                    prev && prev.id === deletedId ? null : prev
+                  );
+                }}
+                onRefreshAll={refreshPublicData}
+                onSignIn={handleSignIn}
+                onSignOut={handleSignOut}
+                onPrintPass={(bk) => handleOpenPrintablePass(bk, false)}
+                onOpenGmailCompose={(bk) => setGmailComposeBooking(bk)}
+                onPrintDailyRoster={(payload) => setPrintableDailyRoster(payload)}
+                onBackHome={() => navigateHomeToSection('top')}
+              />
             ) : (
-              <>
-                <div className="no-print space-y-14">
-                  <NatureClassroomSection
-                    modules={modules}
-                    ecologyEntries={ecologyEntries}
-                    gallery={gallery}
-                    onStartBooking={() => handleOpenBookingPage()}
-                    onExploreClassroom={handleOpenClassroomPage}
-                    onOpenClassroomPage={handleOpenClassroomPage}
-                    onOpenFeesPage={handleOpenFeesPage}
-                  />
-
-                  <TrailsAndMapSection
-                    trails={trails}
-                    selectedTrailId={selectedTrailId}
-                    onSelectTrailForBooking={handleSelectTrailAndBook}
-                    quotaMap={quotaMap}
-                    selectedDate={selectedDate}
-                  />
-                </div>
-
-                <StaffPortalSection
-                  user={user}
-                  isAdmin={isAdmin}
-                  workspaceToken={workspaceToken}
-                  signingIn={signingIn}
-                  authError={authError}
-                  onClearAuthError={() => setAuthError(null)}
-                  trails={trails}
+              <div className="no-print space-y-14">
+                <NatureClassroomSection
                   modules={modules}
+                  handbookItems={handbookItems}
                   ecologyEntries={ecologyEntries}
-                  quizQuestions={quizQuestions}
                   gallery={gallery}
-                  bookingSchedule={bookingSchedule}
-                  onScheduleUpdated={setBookingSchedule}
-                  onRefreshAll={refreshPublicData}
-                  onSignIn={handleSignIn}
-                  onSignOut={handleSignOut}
-                  onPrintPass={(bk) => handleOpenPrintablePass(bk, false)}
-                  onPrintDailyRoster={(payload) => setPrintableDailyRoster(payload)}
+                  onStartBooking={() => handleOpenBookingPage()}
+                  onExploreClassroom={handleOpenClassroomPage}
+                  onOpenClassroomPage={handleOpenClassroomPage}
+                  onOpenFeesPage={handleOpenFeesPage}
                 />
-              </>
+
+                <TrailsAndMapSection
+                  trails={trails}
+                  selectedTrailId={selectedTrailId}
+                  onSelectTrailForBooking={handleSelectTrailAndBook}
+                  quotaMap={quotaMap}
+                  selectedDate={selectedDate}
+                />
+              </div>
             )}
           </main>
 
@@ -474,7 +581,7 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#F9F6EB]">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#F9F6EB] pr-10">
                 <span>{PARK_OFFICIAL_INFO.locationTh}</span>
                 <span className="font-mono text-[#F1CA30] tabular-nums">
                   โทร. {PARK_OFFICIAL_INFO.phone}
@@ -489,7 +596,7 @@ export default function App() {
                 {user && (
                   <button
                     type="button"
-                    onClick={() => void signOutGoogle()}
+                    onClick={() => void handleSignOut()}
                     className="inline-flex items-center gap-1.5 text-white hover:text-[#F1CA30] transition-colors"
                   >
                     <LogOut className="w-3.5 h-3.5" />
@@ -547,17 +654,67 @@ export default function App() {
             </button>
           </nav>
 
+          {/* Discreet Bottom-Right Corner Staff Login Dot / Admin Toggle */}
+          <button
+            type="button"
+            onClick={handleOpenStaffCorner}
+            title={
+              user && isAdmin
+                ? activeView === 'staff'
+                  ? 'กลับหน้าหลักเว็บไซต์'
+                  : 'เปิดระบบหลังบ้านเจ้าหน้าที่'
+                : 'เข้าสู่ระบบเจ้าหน้าที่'
+            }
+            aria-label={
+              user && isAdmin
+                ? 'ระบบหลังบ้านเจ้าหน้าที่'
+                : 'เข้าสู่ระบบเจ้าหน้าที่'
+            }
+            className={`no-print fixed bottom-20 lg:bottom-4 right-4 z-40 flex items-center justify-center transition-all shadow-sm border ${
+              user && isAdmin
+                ? 'h-8 px-2.5 gap-1.5 rounded-full bg-[#20372F]/90 border-[#F1CA30]/60 text-[#F1CA30] text-[11px] font-semibold hover:bg-[#518E45] hover:text-white'
+                : 'w-7 h-7 rounded-full bg-[#20372F]/55 border-[#518E45]/40 text-[#F9F6EB]/65 opacity-60 hover:opacity-100 hover:bg-[#20372F] hover:text-[#F1CA30]'
+            }`}
+          >
+            {user && isAdmin ? (
+              <>
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>{activeView === 'staff' ? 'หน้าหลัก' : 'เจ้าหน้าที่'}</span>
+              </>
+            ) : (
+              <Lock className="w-3 h-3" />
+            )}
+          </button>
+
+          {/* Discreet Staff Login Modal */}
+          <StaffLoginModal
+            open={staffLoginOpen}
+            user={user}
+            isAdmin={isAdmin}
+            signingIn={signingIn}
+            authError={authError}
+            onClearAuthError={() => setAuthError(null)}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            onClose={() => setStaffLoginOpen(false)}
+          />
+
+          {/* Officer Gmail Inspection & Send Modal */}
+          <OfficerGmailComposeModal
+            booking={gmailComposeBooking}
+            bookingRulesConfig={bookingRules}
+            officerEmail={user?.email || ''}
+            onClose={() => setGmailComposeBooking(null)}
+            onMarkEmailSent={handleMarkEmailSent}
+          />
+
           {/* Printable Tourist Pass Modal */}
           <PrintablePassModal
             booking={printablePass?.booking || null}
             isJustBooked={printablePass?.justBooked || false}
-            canSendEmail={Boolean(
-              user &&
-                isAdmin &&
-                (printablePass?.booking.status === 'approved' ||
-                  printablePass?.booking.status === 'checked_in')
-            )}
-            initialEmailStatus={printablePass?.emailResult || null}
+            canSendEmail={Boolean(user && isAdmin)}
+            bookingRulesConfig={bookingRules}
+            onOpenGmailCompose={(bk) => setGmailComposeBooking(bk)}
             onClose={() => setPrintablePass(null)}
           />
 

@@ -29,14 +29,12 @@ import {
 import {
   isDateBookable,
   type Booking,
+  type BookingRulesConfig,
   type BookingSchedule,
   type Participant,
   type Trail,
 } from '../types/park';
-import {
-  downloadBookingPassPdf,
-  type AutoEmailResult,
-} from '../utils/bookingPdf';
+import { downloadBookingPassPdf } from '../utils/bookingPdf';
 import { BookingCalendar } from './BookingCalendar';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EditBookingModal } from './EditBookingModal';
@@ -50,14 +48,11 @@ interface Props {
   selectedDate: string;
   onChangeDate: (date: string) => void;
   bookingSchedule: BookingSchedule;
+  bookingRulesConfig?: BookingRulesConfig;
   myBookings: Booking[];
   onRefreshBookings: () => Promise<void>;
   onRefreshQuota: (trailId: string, date: string) => Promise<void>;
-  onPrintPass: (
-    booking: Booking,
-    justBooked?: boolean,
-    emailResult?: AutoEmailResult | null
-  ) => void;
+  onPrintPass: (booking: Booking, justBooked?: boolean) => void;
   onOpenFeesPage: () => void;
   onBackHome?: () => void;
 }
@@ -114,6 +109,7 @@ export const BookingSection: React.FC<Props> = ({
   selectedDate,
   onChangeDate,
   bookingSchedule,
+  bookingRulesConfig,
   myBookings,
   onRefreshBookings,
   onRefreshQuota,
@@ -501,7 +497,10 @@ export const BookingSection: React.FC<Props> = ({
                             onClick={async () => {
                               setDownloadingPdf(true);
                               try {
-                                await downloadBookingPassPdf(lastCreatedBooking);
+                                await downloadBookingPassPdf(
+                                  lastCreatedBooking,
+                                  bookingRulesConfig
+                                );
                               } finally {
                                 setDownloadingPdf(false);
                               }

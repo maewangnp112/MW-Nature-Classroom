@@ -1,19 +1,26 @@
 import React, { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { CheckCircle2, Download, Mail, Printer, ShieldAlert, X } from 'lucide-react';
-import { PARK_BOOKING_RULES, PARK_OFFICIAL_INFO } from '../data/defaultParkData';
-import type { Booking } from '../types/park';
 import {
-  downloadBookingPassPdf,
-  sendBookingPassEmailAuto,
-  type AutoEmailResult,
-} from '../utils/bookingPdf';
+  CheckCircle2,
+  Download,
+  Mail,
+  Printer,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
+import {
+  DEFAULT_BOOKING_RULES_CONFIG,
+  PARK_OFFICIAL_INFO,
+} from '../data/defaultParkData';
+import type { Booking, BookingRulesConfig } from '../types/park';
+import { downloadBookingPassPdf } from '../utils/bookingPdf';
 
 interface Props {
   booking: Booking | null;
   isJustBooked?: boolean;
   canSendEmail?: boolean;
-  initialEmailStatus?: AutoEmailResult | null;
+  bookingRulesConfig?: BookingRulesConfig;
+  onOpenGmailCompose?: (booking: Booking) => void;
   onClose: () => void;
 }
 
@@ -49,22 +56,16 @@ export const PrintablePassModal: React.FC<Props> = ({
   booking,
   isJustBooked = false,
   canSendEmail = false,
-  initialEmailStatus = null,
+  bookingRulesConfig,
+  onOpenGmailCompose,
   onClose,
 }) => {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
-  const [sendingEmail, setSendingEmail] = useState(false);
   const [pdfNotice, setPdfNotice] = useState<string | null>(null);
-  const [emailStatus, setEmailStatus] = useState<AutoEmailResult | null>(
-    initialEmailStatus
-  );
-
-  React.useEffect(() => {
-    setEmailStatus(initialEmailStatus);
-  }, [initialEmailStatus, booking?.id]);
 
   if (!booking) return null;
 
+  const activeRulesConfig = bookingRulesConfig || DEFAULT_BOOKING_RULES_CONFIG;
   const statusInfo = getStatusText(booking.status);
   const qrPayload = JSON.stringify({
     code: booking.bookingCode,
@@ -78,7 +79,7 @@ export const PrintablePassModal: React.FC<Props> = ({
     setDownloadingPdf(true);
     setPdfNotice(null);
     try {
-      const filename = await downloadBookingPassPdf(booking);
+      const filename = await downloadBookingPassPdf(booking, activeRulesConfig);
       setPdfNotice(`ดาวน์โหลดไฟล์ "${filename}" เรียบร้อยแล้ว`);
     } catch (err) {
       setPdfNotice(
@@ -86,21 +87,6 @@ export const PrintablePassModal: React.FC<Props> = ({
       );
     } finally {
       setDownloadingPdf(false);
-    }
-  };
-
-  const handleSendEmailAuto = async () => {
-    setSendingEmail(true);
-    setPdfNotice(null);
-    try {
-      const res = await sendBookingPassEmailAuto(booking);
-      setEmailStatus(res);
-      if (!res.ok) {
-        const filename = await downloadBookingPassPdf(booking);
-        setPdfNotice(`บันทึกไฟล์ "${filename}" ลงเครื่องไว้ให้แล้ว`);
-      }
-    } finally {
-      setSendingEmail(false);
     }
   };
 
@@ -112,7 +98,7 @@ export const PrintablePassModal: React.FC<Props> = ({
     >
       <div className="bg-white border border-[#518E45]/50 rounded-xl max-w-3xl w-full shadow-2xl overflow-hidden print-container">
         {/* Non-Print Toolbar */}
-        <div className="no-print flex items-center justify-between gap-4 px-6 py-4 bg-[#20372F] text-[#F9F6EB]">
+        <div className="no-print flex flex-wrap items-center justify-between gap-4 px-6 py-4 bg-[#20372F] text-[#F9F6EB]">
           <div className="flex items-center gap-3">
             <img
               src={PARK_OFFICIAL_INFO.logoImage}
@@ -138,16 +124,17 @@ export const PrintablePassModal: React.FC<Props> = ({
               <Download className="w-4 h-4" />
               <span>{downloadingPdf ? 'กำลังสร้าง PDF...' : 'ดาวน์โหลด PDF'}</span>
             </button>
-            {canSendEmail && (
+            {canSendEmail && onOpenGmailCompose && (
               <button
                 type="button"
-                disabled={sendingEmail}
-                onClick={() => void handleSendEmailAuto()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#F9F6EB] text-[#20372F] text-xs font-semibold rounded-full hover:bg-white transition-colors disabled:opacity-50 whitespace-nowrap"
+                onClick={() => onOpenGmailCompose(booking)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#F9F6EB] text-[#20372F] text-xs font-semibold rounded-full hover:bg-white transition-colors whitespace-nowrap"
               >
                 <Mail className="w-4 h-4 text-[#518E45]" />
                 <span>
-                  {sendingEmail ? 'กำลังส่งอีเมล...' : 'ส่งอีเมลให้นักท่องเที่ยว'}
+                  {booking.emailSentAt
+                    ? 'ตรวจสอบ / ส่งอีเมลอีกครั้ง (Gmail)'
+                    : 'ตรวจสอบ & ส่งอีเมล (Gmail)'}
                 </span>
               </button>
             )}
@@ -170,18 +157,18 @@ export const PrintablePassModal: React.FC<Props> = ({
           </div>
         </div>
 
-        {(emailStatus || pdfNotice) && (
-          <div
-            className={`no-print px-6 py-2.5 border-b text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
-              emailStatus && !emailStatus.ok
-                ? 'bg-amber-50 border-amber-200 text-amber-950'
-                : 'bg-[#518E45]/15 border-[#518E45]/35 text-[#20372F]'
-            }`}
-          >
-            <div className="space-y-0.5">
-              {emailStatus && <p>{emailStatus.message}</p>}
-              {pdfNotice && <p>{pdfNotice}</p>}
-            </div>
+        {(pdfNotice || booking.emailSentAt) && (
+          <div className="no-print px-6 py-2.5 border-b bg-[#518E45]/12 border-[#518E45]/35 text-xs font-medium flex flex-wrap items-center justify-between gap-2 text-[#20372F]">
+            {booking.emailSentAt && (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#20372F]">
+                <CheckCircle2 className="w-4 h-4 text-[#518E45]" />
+                <span>
+                  ส่งอีเมลแล้ว (เมื่อ{' '}
+                  {new Date(booking.emailSentAt).toLocaleString('th-TH')})
+                </span>
+              </span>
+            )}
+            {pdfNotice && <span>{pdfNotice}</span>}
           </div>
         )}
 
@@ -239,7 +226,7 @@ export const PrintablePassModal: React.FC<Props> = ({
                 <p className="text-xs font-mono text-[#20372F] tabular-nums">
                   โทร. {PARK_OFFICIAL_INFO.phone} · สายด่วน {PARK_OFFICIAL_INFO.hotline}
                 </p>
-                <div className="pt-1.5">
+                <div className="pt-1.5 flex flex-wrap items-center gap-2">
                   <span
                     className={`inline-block px-3 py-1 text-xs font-semibold border rounded-md ${statusInfo.classes}`}
                   >
@@ -302,7 +289,7 @@ export const PrintablePassModal: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Participants Roster (Uniform Hiker Cards / Table) */}
+          {/* Participants Roster */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h4 className="font-display font-semibold text-base text-[#20372F]">
@@ -382,13 +369,13 @@ export const PrintablePassModal: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Official Park Rules & Regulations Section */}
+          {/* Official Park Rules & Regulations Section (Editable by Officers) */}
           <div className="rounded-xl border border-[#20372F]/25 bg-[#F9F6EB]/75 p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2 border-b border-[#518E45]/25 pb-2">
               <div className="flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 text-[#518E45] shrink-0" />
                 <h4 className="font-display font-bold text-sm text-[#20372F]">
-                  กฎระเบียบและข้อปฏิบัติการเข้าศึกษาธรรมชาติ อุทยานแห่งชาติแม่วาง
+                  {activeRulesConfig.headerTitle}
                 </h4>
               </div>
               <span className="text-[11px] font-mono text-[#518E45] font-semibold">
@@ -397,20 +384,19 @@ export const PrintablePassModal: React.FC<Props> = ({
             </div>
 
             <div className="space-y-1.5 text-[11px] text-[#20372F] leading-relaxed">
-              {PARK_BOOKING_RULES.map((rule) => (
-                <p key={rule.title}>
+              {activeRulesConfig.rules.map((rule, rIdx) => (
+                <p key={`${rule.title}-${rIdx}`}>
                   <strong className="text-[#20372F]">{rule.title}:</strong>{' '}
                   <span className="text-[#20372F]/90">{rule.detail}</span>
                 </p>
               ))}
             </div>
 
-            <div className="pt-2 border-t border-[#518E45]/20 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#20372F]">
-              <span>
-                <strong>อัตราค่าบริการเข้าอุทยานฯ (ชำระ ณ ด่านตรวจ):</strong>{' '}
-                ชาวไทย ผู้ใหญ่ 20 บ. / เด็ก 10 บ. · ต่างชาติ ผู้ใหญ่ 100 บ. / เด็ก 50 บ. · รถยนต์ 4 ล้อ 30 บ.
-              </span>
-            </div>
+            {activeRulesConfig.feeFooterNote && (
+              <div className="pt-2 border-t border-[#518E45]/20 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#20372F]">
+                <span>{activeRulesConfig.feeFooterNote}</span>
+              </div>
+            )}
           </div>
 
           {/* Signature Footer */}

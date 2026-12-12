@@ -1,7 +1,11 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
-import { PARK_BOOKING_RULES, PARK_OFFICIAL_INFO } from '../data/defaultParkData';
-import type { Booking } from '../types/park';
+import {
+  CERTIFICATE_TOP_RIGHT_LOGOS,
+  DEFAULT_BOOKING_RULES_CONFIG,
+  PARK_OFFICIAL_INFO,
+} from '../data/defaultParkData';
+import type { Booking, BookingRulesConfig } from '../types/park';
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -89,11 +93,14 @@ function drawRoundedRect(
 }
 
 export async function generateBookingPassPdf(
-  booking: Booking
+  booking: Booking,
+  bookingRulesConfig?: BookingRulesConfig
 ): Promise<{ blob: Blob; filename: string }> {
   if (document.fonts?.ready) {
     await document.fonts.ready;
   }
+
+  const activeRules = bookingRulesConfig || DEFAULT_BOOKING_RULES_CONFIG;
 
   const [logoImg, qrCanvas] = await Promise.all([
     loadImage('/assets/maewang-school-logo-cutout.png'),
@@ -323,23 +330,33 @@ export async function generateBookingPassPdf(
     y += nHeight + 20;
   }
 
-  // Decide if Rules + Signature fit on Page 1 or need Page 2
-  const estimatedRulesAndSignHeight = 520;
+  // Rules Box (dynamic from Firestore/Officer Settings)
+  const measureCanvas = page1.getContext('2d')!;
+  measureCanvas.font = '400 16px "Noto Sans Thai", sans-serif';
+  const preparedRules = activeRules.rules.map((rule) =>
+    wrapLines(
+      measureCanvas,
+      rule.detail ? `${rule.title}: ${rule.detail}` : rule.title,
+      contentWidth - 44
+    )
+  );
+  const feeFooterLines = activeRules.feeFooterNote
+    ? wrapLines(measureCanvas, activeRules.feeFooterNote, contentWidth - 44)
+    : [];
+  const totalRuleLines = preparedRules.reduce((sum, arr) => sum + arr.length, 0);
+  const rulesHeight =
+    84 +
+    totalRuleLines * 22 +
+    preparedRules.length * 6 +
+    (feeFooterLines.length > 0 ? 16 + feeFooterLines.length * 22 : 0);
+
   let targetCtx = ctx1;
-  if (y + estimatedRulesAndSignHeight > page1.height - 56) {
+  if (y + rulesHeight + 130 > page1.height - 56) {
     const [page2, ctx2] = createA4Canvas();
     pages.push(page2);
     targetCtx = ctx2;
     y = 72;
   }
-
-  // Rules Box
-  targetCtx.font = '400 16px "Noto Sans Thai", sans-serif';
-  const preparedRules = PARK_BOOKING_RULES.map((rule) =>
-    wrapLines(targetCtx, `${rule.title}: ${rule.detail}`, contentWidth - 44)
-  );
-  const totalRuleLines = preparedRules.reduce((sum, arr) => sum + arr.length, 0);
-  const rulesHeight = 110 + totalRuleLines * 22 + preparedRules.length * 6;
 
   drawRoundedRect(
     targetCtx,
@@ -354,11 +371,7 @@ export async function generateBookingPassPdf(
   );
   targetCtx.fillStyle = '#20372F';
   targetCtx.font = '700 20px "Anuphan", "Noto Sans Thai", sans-serif';
-  targetCtx.fillText(
-    'กฎระเบียบและข้อปฏิบัติการเข้าศึกษาธรรมชาติ อุทยานแห่งชาติแม่วาง',
-    margin + 22,
-    y + 34
-  );
+  targetCtx.fillText(activeRules.headerTitle, margin + 22, y + 34);
 
   let ry = y + 62;
   targetCtx.font = '400 16px "Noto Sans Thai", sans-serif';
@@ -371,13 +384,14 @@ export async function generateBookingPassPdf(
     ry += 6;
   }
 
-  targetCtx.fillStyle = '#518E45';
-  targetCtx.font = '600 16px "Noto Sans Thai", sans-serif';
-  targetCtx.fillText(
-    'อัตราค่าบริการเข้าอุทยานฯ (ชำระ ณ ด่านเก็บค่าบริการ): ชาวไทย ผู้ใหญ่ 20 บ. / เด็ก 10 บ. · ต่างชาติ ผู้ใหญ่ 100 บ. / เด็ก 50 บ. · รถยนต์ 4 ล้อ 30 บ.',
-    margin + 22,
-    ry + 8
-  );
+  if (feeFooterLines.length > 0) {
+    targetCtx.fillStyle = '#518E45';
+    targetCtx.font = '600 16px "Noto Sans Thai", sans-serif';
+    for (const fline of feeFooterLines) {
+      targetCtx.fillText(fline, margin + 22, ry + 8);
+      ry += 22;
+    }
+  }
 
   y += rulesHeight + 36;
 
@@ -424,8 +438,11 @@ export async function generateBookingPassPdf(
   return { blob, filename };
 }
 
-export async function downloadBookingPassPdf(booking: Booking): Promise<string> {
-  const { blob, filename } = await generateBookingPassPdf(booking);
+export async function downloadBookingPassPdf(
+  booking: Booking,
+  bookingRulesConfig?: BookingRulesConfig
+): Promise<string> {
+  const { blob, filename } = await generateBookingPassPdf(booking, bookingRulesConfig);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -437,30 +454,8 @@ export async function downloadBookingPassPdf(booking: Booking): Promise<string> 
   return filename;
 }
 
-export interface AutoEmailResult {
-  ok: boolean;
-  configured: boolean;
-  sentTo: string[];
-  message: string;
-}
-
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = result.indexOf(',');
-      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
-    };
-    reader.onerror = () => reject(new Error('ไม่สามารถแปลงไฟล์ PDF สำหรับส่งอีเมลได้'));
-    reader.readAsDataURL(blob);
-  });
-}
-
-export async function sendBookingPassEmailAuto(
-  booking: Booking
-): Promise<AutoEmailResult> {
-  const recipients = Array.from(
+export function getBookingEmailRecipients(booking: Booking): string[] {
+  return Array.from(
     new Set(
       [
         ...booking.participants.map((p) => (p.email || '').trim()),
@@ -468,57 +463,57 @@ export async function sendBookingPassEmailAuto(
       ].filter((e) => e.length >= 5 && e.includes('@'))
     )
   ).slice(0, 15);
+}
 
-  if (recipients.length === 0) {
-    return {
-      ok: false,
-      configured: true,
-      sentTo: [],
-      message: 'ไม่พบอีเมลผู้รับสำหรับการส่งใบจองอัตโนมัติ',
-    };
-  }
+export function buildDefaultBookingEmailDraft(booking: Booking): {
+  subject: string;
+  body: string;
+} {
+  const statusText =
+    booking.status === 'approved'
+      ? 'ได้รับการอนุมัติเรียบร้อยแล้ว'
+      : booking.status === 'checked_in'
+      ? 'เช็คอินเข้าพื้นที่แล้ว'
+      : 'ได้รับการยืนยันการลงทะเบียนแล้ว';
 
-  try {
-    const { blob, filename } = await generateBookingPassPdf(booking);
-    const pdfBase64 = await blobToBase64(blob);
-    const response = await fetch('/api/send-booking-email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        recipients,
-        bookingCode: booking.bookingCode,
-        trailName: booking.trailName,
-        date: booking.date,
-        timeSlot: booking.timeSlot,
-        participantCount: booking.participantCount,
-        contactName: booking.leaderName,
-        pdfBase64,
-        filename,
-      }),
-    });
+  const subject = `[ใบยืนยันการจองเดินป่า ${booking.bookingCode}] ${booking.trailName} วันที่ ${booking.date}`;
+  const body = [
+    `เรียน คุณ${booking.leaderName} และคณะนักท่องเที่ยว`,
+    '',
+    `อุทยานแห่งชาติแม่วาง ขอแจ้งผลการลงทะเบียนเข้าศึกษาธรรมชาติ ห้องเรียนรู้ “ฅนเดินป่า” ว่าการจองของท่าน${statusText}`,
+    '',
+    `• รหัสอ้างอิง (Booking Code): ${booking.bookingCode}`,
+    `• เส้นทาง: ${booking.trailName}`,
+    `• วันที่เดินป่า: ${booking.date}`,
+    `• รอบเวลาออกเดิน: ${booking.timeSlot}`,
+    `• จำนวนนักท่องเที่ยว: ${booking.participantCount} ท่าน`,
+    booking.officerNote ? `• หมายเหตุจากเจ้าหน้าที่: ${booking.officerNote}` : '',
+    '',
+    'กรุณานำไฟล์ใบจอง PDF (แนบมาพร้อมอีเมลฉบับนี้) พร้อมบัตรประชาชนตัวจริงของนักท่องเที่ยวทุกคน มาแสดงต่อเจ้าหน้าที่ ณ จุดลงทะเบียนก่อนเวลาออกเดินอย่างน้อย 20 นาที',
+    '',
+    'ขอแสดงความนับถือ',
+    'เจ้าหน้าที่ห้องเรียนรู้การท่องเที่ยวเชิงนิเวศน์ “ฅนเดินป่า”',
+    `อุทยานแห่งชาติแม่วาง จังหวัดเชียงใหม่ · โทร. ${PARK_OFFICIAL_INFO.phone} · สายด่วน ${PARK_OFFICIAL_INFO.hotline}`,
+  ]
+    .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+    .join('\n');
 
-    const data = (await response.json().catch(() => ({}))) as Partial<AutoEmailResult>;
-    return {
-      ok: Boolean(response.ok && data.ok),
-      configured: data.configured !== false,
-      sentTo: Array.isArray(data.sentTo) ? data.sentTo : [],
-      message:
-        data.message ||
-        (response.ok
-          ? `ส่งอีเมลใบจอง PDF ไปยัง ${recipients.join(', ')} เรียบร้อยแล้ว`
-          : 'ไม่สามารถส่งอีเมลอัตโนมัติได้ในขณะนี้'),
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      configured: true,
-      sentTo: [],
-      message:
-        err instanceof Error
-          ? `ส่งอีเมลอัตโนมัติไม่สำเร็จ: ${err.message}`
-          : 'เกิดข้อผิดพลาดในการเชื่อมต่อระบบส่งอีเมล',
-    };
-  }
+  return { subject, body };
+}
+
+export function buildGmailComposeUrl(params: {
+  to: string[];
+  subject: string;
+  body: string;
+}): string {
+  const query = new URLSearchParams({
+    view: 'cm',
+    fs: '1',
+    to: params.to.join(','),
+    su: params.subject,
+    body: params.body,
+  });
+  return `https://mail.google.com/mail/?${query.toString()}`;
 }
 
 export async function generateCertificatePdfAndPng(params: {
@@ -531,7 +526,11 @@ export async function generateCertificatePdfAndPng(params: {
     await document.fonts.ready;
   }
 
-  const logoImg = await loadImage('/assets/maewang-school-logo-cutout.png');
+  const [schoolLogoImg, ...topRightLogoImgs] = await Promise.all([
+    loadImage('/assets/maewang-school-logo-cutout.png'),
+    ...CERTIFICATE_TOP_RIGHT_LOGOS.map((item) => loadImage(item.src)),
+  ]);
+
   const canvas = document.createElement('canvas');
   // A4 Landscape 1754 x 1240
   canvas.width = 1754;
@@ -564,17 +563,39 @@ export async function generateCertificatePdfAndPng(params: {
     [canvas.width - 62, canvas.height - 62],
   ];
   ctx.fillStyle = '#F1CA30';
-  for (const [cx, cy] of corners) {
+  for (const [cxCorner, cyCorner] of corners) {
     ctx.beginPath();
-    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+    ctx.arc(cxCorner, cyCorner, 12, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Logo centered at top
-  if (logoImg) {
-    const lh = 165;
-    const lw = Math.round((logoImg.width / logoImg.height) * lh);
-    ctx.drawImage(logoImg, (canvas.width - lw) / 2, 112, lw, lh);
+  // Top-right 3 Official Logos in exact order:
+  // 1) DNP Emblem, 2) Brown National Park Shield, 3) Mae Wang National Park Logo
+  const loadedRightLogos = topRightLogoImgs.filter(
+    (img): img is HTMLImageElement => Boolean(img && img.height > 0)
+  );
+  if (loadedRightLogos.length > 0) {
+    const logoH = 84;
+    const gap = 18;
+    const widths = loadedRightLogos.map((img) =>
+      Math.round((img.width / img.height) * logoH)
+    );
+    const totalW =
+      widths.reduce((sum, w) => sum + w, 0) +
+      gap * Math.max(0, widths.length - 1);
+    let drawX = canvas.width - 104 - totalW;
+    const drawY = 100;
+    loadedRightLogos.forEach((img, idx) => {
+      ctx.drawImage(img, drawX, drawY, widths[idx], logoH);
+      drawX += widths[idx] + gap;
+    });
+  }
+
+  // Center School Logo
+  if (schoolLogoImg) {
+    const lh = 155;
+    const lw = Math.round((schoolLogoImg.width / schoolLogoImg.height) * lh);
+    ctx.drawImage(schoolLogoImg, (canvas.width - lw) / 2, 112, lw, lh);
   }
 
   ctx.textAlign = 'center';
@@ -675,4 +696,378 @@ export async function generateCertificatePdfAndPng(params: {
     pngDataUrl,
     baseName: `เกียรติบัตร_ฅนเดินป่า_${safeName}`,
   };
+}
+
+function formatThaiDateLong(dateStr: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const months = [
+    'มกราคม',
+    'กุมภาพันธ์',
+    'มีนาคม',
+    'เมษายน',
+    'พฤษภาคม',
+    'มิถุนายน',
+    'กรกฎาคม',
+    'สิงหาคม',
+    'กันยายน',
+    'ตุลาคม',
+    'พฤศจิกายน',
+    'ธันวาคม',
+  ];
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return `${d} ${months[(m || 1) - 1] || ''} พ.ศ. ${(y || 2026) + 543}`;
+}
+
+function createA4LandscapeCanvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1754;
+  canvas.height = 1240;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('ไม่สามารถสร้าง Canvas สำหรับไฟล์ PDF แนวนอนได้');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return [canvas, ctx];
+}
+
+export async function downloadDailyRosterPdf(params: {
+  dateLabel: string;
+  trailFilterLabel: string;
+  bookings: Booking[];
+  viewMode: 'hikers' | 'groups';
+}): Promise<string> {
+  if (document.fonts?.ready) {
+    await document.fonts.ready;
+  }
+
+  const activeBookings = params.bookings.filter((b) => b.status !== 'cancelled');
+  const totalHikers = activeBookings.reduce(
+    (sum, b) => sum + (b.participants?.length || 0),
+    0
+  );
+  const logoImg = await loadImage(PARK_OFFICIAL_INFO.logoImage);
+  const formattedDateHeading = formatThaiDateLong(params.dateLabel);
+
+  const marginX = 56;
+  const pageW = 1754;
+  const pageH = 1240;
+  const tableW = pageW - marginX * 2;
+  const pages: HTMLCanvasElement[] = [];
+
+  const drawHeader = (ctx: CanvasRenderingContext2D, pageNum: number): number => {
+    if (logoImg && logoImg.height > 0) {
+      const lh = 76;
+      const lw = Math.round((logoImg.width / logoImg.height) * lh);
+      ctx.drawImage(logoImg, marginX, 46, lw, lh);
+    }
+
+    const titleX = logoImg ? marginX + 94 : marginX;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#518E45';
+    ctx.font = '600 18px "Noto Sans Thai", sans-serif';
+    ctx.fillText(
+      `${PARK_OFFICIAL_INFO.parkNameTh} · ${PARK_OFFICIAL_INFO.departmentTh}`,
+      titleX,
+      68
+    );
+
+    ctx.fillStyle = '#20372F';
+    ctx.font = '700 28px "Anuphan", "Noto Sans Thai", sans-serif';
+    ctx.fillText(
+      `บัญชีรายชื่อนักท่องเที่ยวเดินป่ารายวัน (${PARK_OFFICIAL_INFO.shortNameTh})`,
+      titleX,
+      104
+    );
+
+    // Date Pill & Filter Subtitle
+    drawRoundedRect(ctx, titleX, 114, 420, 32, 6, '#FEF3C7', '#20372F', 1.5);
+    ctx.fillStyle = '#20372F';
+    ctx.font = '700 17px "Noto Sans Thai", sans-serif';
+    ctx.fillText(`วันที่เดินป่า: ${formattedDateHeading}`, titleX + 12, 136);
+
+    ctx.fillStyle = '#334155';
+    ctx.font = '500 17px "Noto Sans Thai", sans-serif';
+    ctx.fillText(
+      `เส้นทาง: ${params.trailFilterLabel} · โทร. ${PARK_OFFICIAL_INFO.phone}`,
+      titleX + 436,
+      136
+    );
+
+    // Summary Box Top Right
+    drawRoundedRect(ctx, pageW - marginX - 310, 48, 310, 90, 10, '#F9F6EB', '#518E45', 1.5);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#518E45';
+    ctx.font = '600 15px "Noto Sans Thai", sans-serif';
+    ctx.fillText('จำนวนคณะ', pageW - marginX - 232, 74);
+    ctx.fillText('นักท่องเที่ยวรวม', pageW - marginX - 86, 74);
+
+    ctx.fillStyle = '#20372F';
+    ctx.font = '700 26px "IBM Plex Mono", sans-serif';
+    ctx.fillText(String(activeBookings.length), pageW - marginX - 232, 112);
+    ctx.fillText(`${totalHikers} ท่าน`, pageW - marginX - 86, 112);
+
+    ctx.strokeStyle = '#518E45';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pageW - marginX - 158, 60);
+    ctx.lineTo(pageW - marginX - 158, 126);
+    ctx.stroke();
+
+    // Header divider
+    ctx.strokeStyle = '#20372F';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(marginX, 158);
+    ctx.lineTo(pageW - marginX, 158);
+    ctx.stroke();
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#64748B';
+    ctx.font = '500 14px "Noto Sans Thai", sans-serif';
+    ctx.fillText(`หน้า ${pageNum}`, pageW - marginX, pageH - 28);
+    ctx.textAlign = 'left';
+
+    return 176;
+  };
+
+  type ColDef = { label: string; width: number; align?: 'left' | 'center' };
+  const cols: ColDef[] =
+    params.viewMode === 'hikers'
+      ? [
+          { label: 'ที่', width: 52, align: 'center' },
+          { label: 'วันที่ / รอบ', width: 150 },
+          { label: 'ชื่อ-นามสกุล นักท่องเที่ยว', width: 230 },
+          { label: 'อายุ', width: 56, align: 'center' },
+          { label: 'รหัสจอง & เส้นทาง', width: 245 },
+          { label: 'ที่อยู่ & รถ / ทะเบียน', width: 325 },
+          { label: 'ติดต่อ & ฉุกเฉิน', width: 245 },
+          { label: 'สุขภาพ / หมายเหตุ', width: 249 },
+          { label: 'เช็คอิน', width: 90, align: 'center' },
+        ]
+      : [
+          { label: 'รหัสจอง & วันที่', width: 185 },
+          { label: 'เส้นทาง & รอบเวลา', width: 250 },
+          { label: 'ผู้ติดต่อหลัก / โทร / ฉุกเฉิน', width: 280 },
+          { label: 'รายชื่อผู้ร่วมเดินป่า', width: 737 },
+          { label: 'สถานะ & อีเมล', width: 190 },
+        ];
+
+  const drawTableHeader = (ctx: CanvasRenderingContext2D, y: number): number => {
+    const headerH = 42;
+    ctx.fillStyle = '#F9F6EB';
+    ctx.fillRect(marginX, y, tableW, headerH);
+    ctx.strokeStyle = '#20372F';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(marginX, y, tableW, headerH);
+
+    let cx = marginX;
+    ctx.fillStyle = '#20372F';
+    ctx.font = '700 16px "Noto Sans Thai", sans-serif';
+    cols.forEach((col, i) => {
+      if (i > 0) {
+        ctx.beginPath();
+        ctx.moveTo(cx, y);
+        ctx.lineTo(cx, y + headerH);
+        ctx.strokeStyle = 'rgba(32,55,47,0.25)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      if (col.align === 'center') {
+        ctx.textAlign = 'center';
+        ctx.fillText(col.label, cx + col.width / 2, y + 27);
+      } else {
+        ctx.textAlign = 'left';
+        ctx.fillText(col.label, cx + 10, y + 27);
+      }
+      cx += col.width;
+    });
+    ctx.textAlign = 'left';
+    return y + headerH;
+  };
+
+  interface RowData {
+    cells: string[][];
+    hasCheckbox?: boolean;
+  }
+
+  const rowItems: RowData[] = [];
+  if (params.viewMode === 'hikers') {
+    let seq = 0;
+    for (const b of activeBookings) {
+      for (const p of b.participants) {
+        seq += 1;
+        rowItems.push({
+          hasCheckbox: true,
+          cells: [
+            [String(seq).padStart(2, '0')],
+            [b.date, b.timeSlot],
+            [p.fullName],
+            [String(p.age)],
+            [b.bookingCode, b.trailName],
+            [
+              p.address || '—',
+              p.vehicleType ? `${p.vehicleType} (${p.licensePlate || '-'})` : '—',
+            ],
+            [p.phone || b.phone, `ฉุกเฉิน: ${p.emergencyContact || b.emergencyContact}`],
+            [p.note || '—'],
+            [''],
+          ],
+        });
+      }
+    }
+  } else {
+    for (const b of activeBookings) {
+      const statusText =
+        b.status === 'approved'
+          ? 'อนุมัติแล้ว'
+          : b.status === 'checked_in'
+          ? 'เช็คอินแล้ว'
+          : 'รอยืนยัน';
+      rowItems.push({
+        cells: [
+          [b.bookingCode, b.date],
+          [b.trailName, b.timeSlot],
+          [b.leaderName, b.phone, `ฉุกเฉิน: ${b.emergencyContact}`],
+          [
+            b.participants
+              .map(
+                (p, idx) =>
+                  `${idx + 1}. ${p.fullName} (${p.age} ปี${
+                    p.vehicleType ? ` · ${p.vehicleType} ${p.licensePlate || '-'}` : ''
+                  }${p.note ? ` - ${p.note}` : ''})`
+              )
+              .join(', '),
+          ],
+          [statusText, b.emailSentAt ? 'ส่งอีเมลแล้ว' : 'ยังไม่ส่งอีเมล'],
+        ],
+      });
+    }
+  }
+
+  let [canvas, ctx] = createA4LandscapeCanvas();
+  pages.push(canvas);
+  let y = drawHeader(ctx, pages.length);
+  y = drawTableHeader(ctx, y);
+
+  ctx.font = '400 15px "Noto Sans Thai", sans-serif';
+
+  for (const row of rowItems) {
+    const wrappedPerCol: string[][] = row.cells.map((lines, idx) => {
+      const maxW = Math.max(24, cols[idx].width - 18);
+      const out: string[] = [];
+      for (const rawLine of lines) {
+        out.push(...wrapLines(ctx, rawLine, maxW));
+      }
+      return out.length > 0 ? out : [''];
+    });
+    const maxLines = Math.max(1, ...wrappedPerCol.map((l) => l.length));
+    const rowH = Math.max(40, maxLines * 21 + 16);
+
+    if (y + rowH > pageH - 135) {
+      [canvas, ctx] = createA4LandscapeCanvas();
+      pages.push(canvas);
+      y = drawHeader(ctx, pages.length);
+      y = drawTableHeader(ctx, y);
+      ctx.font = '400 15px "Noto Sans Thai", sans-serif';
+    }
+
+    ctx.strokeStyle = 'rgba(32,55,47,0.3)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(marginX, y, tableW, rowH);
+
+    let cx = marginX;
+    wrappedPerCol.forEach((lines, colIdx) => {
+      const col = cols[colIdx];
+      if (colIdx > 0) {
+        ctx.beginPath();
+        ctx.moveTo(cx, y);
+        ctx.lineTo(cx, y + rowH);
+        ctx.strokeStyle = 'rgba(32,55,47,0.2)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      if (row.hasCheckbox && colIdx === cols.length - 1) {
+        ctx.strokeStyle = '#20372F';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(cx + col.width / 2 - 9, y + 12, 18, 18);
+      } else {
+        ctx.fillStyle = '#20372F';
+        ctx.font =
+          colIdx === 2 && params.viewMode === 'hikers'
+            ? '600 15px "Noto Sans Thai", sans-serif'
+            : '400 15px "Noto Sans Thai", sans-serif';
+        lines.forEach((line, lineIdx) => {
+          const ly = y + 24 + lineIdx * 21;
+          if (col.align === 'center') {
+            ctx.textAlign = 'center';
+            ctx.fillText(line, cx + col.width / 2, ly);
+          } else {
+            ctx.textAlign = 'left';
+            ctx.fillText(line, cx + 9, ly);
+          }
+        });
+      }
+      cx += col.width;
+    });
+
+    y += rowH;
+  }
+
+  // Officer Sign-off Footer on Last Page
+  if (y + 96 > pageH - 40) {
+    [canvas, ctx] = createA4LandscapeCanvas();
+    pages.push(canvas);
+    y = drawHeader(ctx, pages.length);
+  }
+  const signY = Math.max(y + 26, pageH - 120);
+  ctx.strokeStyle = 'rgba(81,142,69,0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(marginX, signY);
+  ctx.lineTo(pageW - marginX, signY);
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#20372F';
+  ctx.font = '400 16px "Noto Sans Thai", sans-serif';
+  ctx.fillText(
+    `เอกสารสำหรับเจ้าหน้าที่ประจำจุดตรวจห้องเรียนรู้ “ฅนเดินป่า” อุทยานแห่งชาติแม่วาง (วันที่เดินป่า: ${formattedDateHeading})`,
+    marginX,
+    signY + 34
+  );
+
+  ctx.textAlign = 'right';
+  ctx.fillText('ลงชื่อเจ้าหน้าที่ประจำวัน / ผู้ตรวจปล่อยคณะ ......................................................', pageW - marginX, signY + 34);
+  ctx.fillStyle = '#64748B';
+  ctx.font = '400 14px "Noto Sans Thai", sans-serif';
+  ctx.fillText(
+    `(วันที่พิมพ์: ${new Date().toLocaleDateString('th-TH')})`,
+    pageW - marginX,
+    signY + 60
+  );
+
+  const pdf = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+
+  pages.forEach((canvasPage, idx) => {
+    if (idx > 0) pdf.addPage();
+    const imgData = canvasPage.toDataURL('image/jpeg', 0.92);
+    pdf.addImage(imgData, 'JPEG', 0, 0, 297, 210);
+  });
+
+  const safeDate = params.dateLabel.replace(/[^0-9-]/g, '') || 'daily';
+  const filename = `บัญชีรายชื่อเดินป่า_${safeDate}.pdf`;
+  const blob = pdf.output('blob');
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  return filename;
 }

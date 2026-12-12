@@ -6,15 +6,26 @@ import {
   BookOpen,
   CheckCircle2,
   Download,
+  ExternalLink,
   Footprints,
   GraduationCap,
   Image as ImageIcon,
   Lock,
+  PlayCircle,
   Printer,
   Sparkles,
 } from 'lucide-react';
-import { DEFAULT_ECO_QUIZ_QUESTIONS, PARK_OFFICIAL_INFO } from '../data/defaultParkData';
-import type { LearningModule, QuizQuestion } from '../types/park';
+import {
+  CERTIFICATE_TOP_RIGHT_LOGOS,
+  DEFAULT_ECO_QUIZ_QUESTIONS,
+  PARK_OFFICIAL_INFO,
+} from '../data/defaultParkData';
+import {
+  buildYouTubeEmbedUrl,
+  extractYouTubeVideoId,
+  type LearningModule,
+  type QuizQuestion,
+} from '../types/park';
 import { generateCertificatePdfAndPng } from '../utils/bookingPdf';
 import { SafeImage } from './SafeImage';
 
@@ -55,6 +66,7 @@ export const ClassroomLearningPage: React.FC<Props> = ({
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
   const [recipientName, setRecipientName] = useState('');
   const [exportingCert, setExportingCert] = useState(false);
+  const [useNoCookiePlayer, setUseNoCookiePlayer] = useState(false);
 
   const activeQuizQuestions =
     quizQuestions && quizQuestions.length > 0
@@ -72,6 +84,12 @@ export const ClassroomLearningPage: React.FC<Props> = ({
   const issuedDateThai = useMemo(() => getThaiDateLong(), []);
 
   const activeModule = modules[selectedIdx] || modules[0];
+  const activeYoutubeId = activeModule?.youtubeUrl
+    ? extractYouTubeVideoId(activeModule.youtubeUrl)
+    : null;
+  const activeYoutubeEmbedUrl = activeModule?.youtubeUrl
+    ? buildYouTubeEmbedUrl(activeModule.youtubeUrl, useNoCookiePlayer)
+    : null;
   const completedCount = modules.filter((m) => completedIds.includes(m.id)).length;
   const allModulesDone = modules.length > 0 && completedCount === modules.length;
 
@@ -239,11 +257,14 @@ export const ClassroomLearningPage: React.FC<Props> = ({
 
                     <div className="min-w-0 flex-1 space-y-1">
                       <p
-                        className={`text-[11px] font-semibold ${
+                        className={`text-[11px] font-semibold flex items-center gap-1.5 ${
                           isActive ? 'text-[#F1CA30]' : 'text-[#518E45]'
                         }`}
                       >
-                        {mod.category}
+                        <span>{mod.category}</span>
+                        {mod.youtubeUrl && extractYouTubeVideoId(mod.youtubeUrl) && (
+                          <PlayCircle className="w-3.5 h-3.5 shrink-0" />
+                        )}
                       </p>
                       <p className="font-display font-semibold text-sm leading-snug">
                         {mod.title}
@@ -315,6 +336,61 @@ export const ClassroomLearningPage: React.FC<Props> = ({
                     <p className="text-base font-semibold text-[#518E45] border-l-4 border-[#F1CA30] pl-4">
                       {activeModule.subtitle}
                     </p>
+                  )}
+
+                  {activeYoutubeId && activeYoutubeEmbedUrl && (
+                    <div className="rounded-xl overflow-hidden border border-[#518E45]/35 bg-[#162721] shadow-sm">
+                      <div className="px-4 py-2.5 bg-[#20372F] text-[#F9F6EB] flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#F1CA30]">
+                          <PlayCircle className="w-4 h-4" />
+                          <span>วิดีโออบรมเบื้องต้นประกอบบทเรียน</span>
+                        </span>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setUseNoCookiePlayer((prev) => !prev)}
+                            className="text-[11px] text-[#F9F6EB]/85 hover:text-[#F1CA30] underline"
+                          >
+                            {useNoCookiePlayer
+                              ? 'สลับเป็นตัวเล่นมาตรฐาน (YouTube)'
+                              : 'สลับเป็นโหมดไร้คุกกี้ (No-Cookie)'}
+                          </button>
+                          <a
+                            href={`https://www.youtube.com/watch?v=${activeYoutubeId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] text-[#F1CA30] hover:underline font-medium"
+                          >
+                            <span>เปิดดูบน YouTube</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      </div>
+                      <div className="aspect-video w-full bg-black">
+                        <iframe
+                          key={`${activeYoutubeId}-${useNoCookiePlayer ? 'nc' : 'std'}`}
+                          src={activeYoutubeEmbedUrl}
+                          title={`วิดีโออบรม: ${activeModule.title}`}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                          referrerPolicy="strict-origin-when-cross-origin"
+                          allowFullScreen
+                          className="w-full h-full border-0"
+                        />
+                      </div>
+                      <div className="px-4 py-2 bg-[#162721] text-[11px] text-[#F9F6EB]/80 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          สามารถกดเล่นวิดีโอในบทเรียนได้ทันทีโดยไม่ต้องลงชื่อเข้าใช้ YouTube
+                        </span>
+                        <a
+                          href={`https://www.youtube.com/watch?v=${activeYoutubeId}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#F1CA30] hover:underline"
+                        >
+                          หากเบราว์เซอร์บล็อกวิดีโอ คลิกเปิดดูโดยตรง →
+                        </a>
+                      </div>
+                    </div>
                   )}
 
                   <div className="text-sm sm:text-base text-[#20372F]/90 leading-relaxed whitespace-pre-line">
@@ -537,7 +613,18 @@ export const ClassroomLearningPage: React.FC<Props> = ({
                       <button
                         type="button"
                         disabled={recipientName.trim().length < 2}
-                        onClick={() => window.print()}
+                        onClick={() => {
+                          const styleEl = document.createElement('style');
+                          styleEl.textContent =
+                            '@media print { @page { size: A4 landscape; margin: 8mm; } }';
+                          document.head.appendChild(styleEl);
+                          const cleanup = () => {
+                            styleEl.remove();
+                            window.removeEventListener('afterprint', cleanup);
+                          };
+                          window.addEventListener('afterprint', cleanup);
+                          window.print();
+                        }}
                         className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F9F6EB] border border-[#518E45]/45 text-[#20372F] text-xs font-semibold hover:bg-[#F1CA30]/30 transition-colors disabled:opacity-45 whitespace-nowrap"
                       >
                         <Printer className="w-4 h-4" />
@@ -548,8 +635,21 @@ export const ClassroomLearningPage: React.FC<Props> = ({
                 </div>
 
                 {/* Live Official Certificate Preview */}
-                <div className="print-container bg-[#F9F6EB] border-8 border-[#20372F] rounded-xl p-3 sm:p-4 shadow-xl">
-                  <div className="border-2 border-[#F1CA30] rounded-lg p-6 sm:p-10 text-center space-y-5 bg-[#F9F6EB]">
+                <div className="print-landscape-sheet print-container bg-[#F9F6EB] border-8 border-[#20372F] rounded-xl p-3 sm:p-4 shadow-xl">
+                  <div className="relative border-2 border-[#F1CA30] rounded-lg p-6 sm:p-10 text-center space-y-5 bg-[#F9F6EB]">
+                    {/* Top-Right Official Logos Strip (DNP -> Brown Shield -> Mae Wang NP Logo) */}
+                    <div className="flex items-center justify-center sm:justify-end sm:absolute sm:top-4 sm:right-5 gap-2.5 pb-1 sm:pb-0">
+                      {CERTIFICATE_TOP_RIGHT_LOGOS.map((logo) => (
+                        <img
+                          key={logo.src}
+                          src={logo.src}
+                          alt={logo.alt}
+                          referrerPolicy="no-referrer"
+                          className="h-9 sm:h-11 w-auto object-contain shrink-0"
+                        />
+                      ))}
+                    </div>
+
                     <img
                       src="/assets/maewang-school-logo-cutout.png"
                       alt="ตราสัญลักษณ์โรงเรียนฅนเดินป่า อุทยานแห่งชาติแม่วาง"

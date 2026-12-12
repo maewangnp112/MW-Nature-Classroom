@@ -88,20 +88,43 @@
   min-width: 18px;
 }
 
-/* Print Layout for Tourist Pass & Daily Officer Roster */
+/* Print Layout: defaults to A4 Portrait (Booking Pass), with named A4 Landscape sheet for Daily Roster & Certificate */
 @media print {
   @page {
     size: A4 portrait;
     margin: 10mm 12mm;
   }
 
+  @page landscapeSheet {
+    size: A4 landscape;
+    margin: 8mm 10mm;
+  }
+
+  .print-landscape-sheet {
+    page: landscapeSheet;
+  }
+
   html,
   body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     background-image: none !important;
     color: #000000 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tbody tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .no-print {
@@ -119,5 +142,7 @@
     padding: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
+    overflow: visible !important;
   }
 }
+

@@ -3,6 +3,10 @@ import type { User } from 'firebase/auth';
 import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  BookOpen,
   CalendarPlus,
   Check,
   CheckCircle2,
@@ -18,24 +22,35 @@ import {
   Mail,
   MapPin,
   Pencil,
+  PlayCircle,
   Plus,
   Printer,
-  ShieldCheck,
+  RotateCcw,
+  Save,
+  ShieldAlert,
   Trash2,
   X,
 } from 'lucide-react';
-import { PARK_OFFICIAL_INFO } from '../data/defaultParkData';
+import {
+  DEFAULT_BOOKING_RULES_CONFIG,
+  PARK_OFFICIAL_INFO,
+} from '../data/defaultParkData';
 import { useAutocompleteSuggestions } from '../hooks/useAutocompleteSuggestions';
 import {
   addGalleryPhotoOfficer,
+  deleteBookingOfficer,
   deleteEcologyEntryOfficer,
   deleteGalleryPhotoOfficer,
+  deleteHandbookItemOfficer,
   deleteLearningModuleOfficer,
   deleteQuizQuestionOfficer,
   deleteTrailOfficer,
   fetchAllBookingsForOfficer,
   fetchMonthlyBookingsForOfficer,
+  saveBackupSheetConfigOfficer,
+  saveBookingRulesConfigOfficer,
   saveEcologyEntryOfficer,
+  saveHandbookItemOfficer,
   saveLearningModuleOfficer,
   saveQuizQuestionOfficer,
   saveTrailOfficer,
@@ -43,6 +58,7 @@ import {
   updateBookingStatus,
 } from '../services/parkFirestore';
 import {
+  backupAllDataToGoogleSheet,
   exportDailyRosterToSheets,
   generateCsvContent,
   syncDayScheduleToCalendar,
@@ -50,20 +66,24 @@ import {
   uploadRosterReportToDrive,
 } from '../services/workspaceService';
 import {
+  extractYouTubeVideoId,
   isSafeHttpUrl,
   sanitizeId,
+  type BackupSheetConfig,
   type Booking,
+  type BookingRulesConfig,
   type BookingSchedule,
   type BookingStatus,
   type EcologyEntry,
   type GalleryPhoto,
   type LearningModule,
+  type NatureHandbookCategory,
+  type NatureHandbookItem,
   type QuizQuestion,
   type Trail,
   type TrailDifficulty,
 } from '../types/park';
 import { compressImageFileToDataUrl } from '../utils/imageUpload';
-import { sendBookingPassEmailAuto } from '../utils/bookingPdf';
 import { BookingCalendar } from './BookingCalendar';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EditBookingModal } from './EditBookingModal';
@@ -80,30 +100,47 @@ interface Props {
   onClearAuthError?: () => void;
   trails: Trail[];
   modules: LearningModule[];
+  handbookItems: NatureHandbookItem[];
   ecologyEntries: EcologyEntry[];
   quizQuestions: QuizQuestion[];
+  bookingRules: BookingRulesConfig;
+  backupConfig: BackupSheetConfig | null;
   gallery: GalleryPhoto[];
   bookingSchedule: BookingSchedule;
+  rosterRefreshKey?: number;
   onScheduleUpdated: (nextSchedule: BookingSchedule) => void;
+  onBackupCompleted: (cfg: BackupSheetConfig) => void;
+  onBookingDeleted?: (bookingId: string) => void;
   onRefreshAll: () => Promise<void>;
   onSignIn: (requestConsent?: boolean) => Promise<void>;
   onSignOut?: () => Promise<void>;
   onPrintPass: (booking: Booking) => void;
+  onOpenGmailCompose: (booking: Booking) => void;
   onPrintDailyRoster: (payload: {
     dateLabel: string;
     trailFilterLabel: string;
     bookings: Booking[];
   }) => void;
+  onBackHome?: () => void;
 }
 
 type StaffTab =
   | 'roster'
   | 'schedule'
   | 'trails'
+  | 'handbook'
   | 'modules'
-  | 'ecology'
   | 'quiz'
+  | 'rules'
+  | 'ecology'
   | 'gallery';
+
+const HANDBOOK_CATEGORY_LABELS: Record<NatureHandbookCategory, string> = {
+  prep: 'การเตรียมตัวและอุปกรณ์',
+  firstaid: 'การปฐมพยาบาลเบื้องต้น',
+  survival: 'การดำรงชีพในป่า',
+  checklist: 'เช็กลิสต์ก่อนออกเดิน',
+};
 
 interface PendingConfirm {
   title: string;
@@ -123,16 +160,24 @@ export const StaffPortalSection: React.FC<Props> = ({
   onClearAuthError,
   trails,
   modules,
+  handbookItems,
   ecologyEntries,
   quizQuestions,
+  bookingRules,
+  backupConfig,
   gallery,
   bookingSchedule,
+  rosterRefreshKey = 0,
   onScheduleUpdated,
+  onBackupCompleted,
+  onBookingDeleted,
   onRefreshAll,
   onSignIn,
   onSignOut,
   onPrintPass,
+  onOpenGmailCompose,
   onPrintDailyRoster,
+  onBackHome,
 }) => {
   const placesLib = useMapsLibrary('places');
 
@@ -162,7 +207,6 @@ export const StaffPortalSection: React.FC<Props> = ({
   const [confirmState, setConfirmState] = useState<PendingConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
-  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
 
   // Trail Editor State
   const [editingTrail, setEditingTrail] = useState<Trail | null>(null);
@@ -180,6 +224,8 @@ export const StaffPortalSection: React.FC<Props> = ({
     null
   );
   const [moduleTakeawaysText, setModuleTakeawaysText] = useState('');
+  const [uploadingModuleImage, setUploadingModuleImage] = useState(false);
+  const [moduleImageError, setModuleImageError] = useState<string | null>(null);
 
   // Ecology Encyclopedia Editor State
   const [editingEcology, setEditingEcology] = useState<EcologyEntry | null>(
@@ -193,6 +239,22 @@ export const StaffPortalSection: React.FC<Props> = ({
   // Quiz Editor State
   const [editingQuiz, setEditingQuiz] = useState<QuizQuestion | null>(null);
   const [savingQuiz, setSavingQuiz] = useState(false);
+
+  // Handbook Editor State
+  const [handbookCategoryFilter, setHandbookCategoryFilter] = useState<
+    'all' | NatureHandbookCategory
+  >('all');
+  const [editingHandbook, setEditingHandbook] =
+    useState<NatureHandbookItem | null>(null);
+  const [savingHandbook, setSavingHandbook] = useState(false);
+
+  // Booking Rules Editor State
+  const [rulesDraft, setRulesDraft] = useState<BookingRulesConfig>(bookingRules);
+  const [savingRules, setSavingRules] = useState(false);
+
+  useEffect(() => {
+    setRulesDraft(bookingRules);
+  }, [bookingRules]);
 
   // Gallery Upload State
   const [photoTitle, setPhotoTitle] = useState('');
@@ -236,13 +298,13 @@ export const StaffPortalSection: React.FC<Props> = ({
     if (user && isAdmin) {
       void loadBookings();
     }
-  }, [user, isAdmin, dateFilter, showAllDates]);
+  }, [user, isAdmin, dateFilter, showAllDates, rosterRefreshKey]);
 
   useEffect(() => {
     if (user && isAdmin) {
       void loadMonthlyBookings();
     }
-  }, [user, isAdmin, officerMonth]);
+  }, [user, isAdmin, officerMonth, rosterRefreshKey]);
 
   const runConfirmedAction = async () => {
     if (!confirmState) return;
@@ -287,7 +349,7 @@ export const StaffPortalSection: React.FC<Props> = ({
         type: 'success',
         text:
           nextStatus === 'approved'
-            ? `อนุมัติใบจอง ${booking.bookingCode} เรียบร้อยแล้ว สามารถกดปุ่ม "ส่งอีเมล" เพื่อส่งใบจอง PDF ให้นักท่องเที่ยวได้เลย`
+            ? `อนุมัติใบจอง ${booking.bookingCode} เรียบร้อยแล้ว สามารถกดปุ่ม "ส่งอีเมล (Gmail)" เพื่อตรวจสอบและส่งให้นักท่องเที่ยวได้เลย`
             : `อัปเดตสถานะใบจอง ${booking.bookingCode} เรียบร้อยแล้ว`,
       });
     } catch (err) {
@@ -298,17 +360,84 @@ export const StaffPortalSection: React.FC<Props> = ({
     }
   };
 
-  const handleSendOfficerEmail = async (booking: Booking) => {
-    setSendingEmailId(booking.id);
-    try {
-      const res = await sendBookingPassEmailAuto(booking);
-      setFeedback({
-        type: res.ok ? 'success' : 'error',
-        text: res.message,
-      });
-    } finally {
-      setSendingEmailId(null);
+  const handleRequestDeleteBooking = (booking: Booking) => {
+    setConfirmState({
+      title: 'ยืนยันการลบรายการจองเดินป่า',
+      description: `ต้องการลบรายการจอง ${booking.bookingCode} (${booking.leaderName} · ${booking.participantCount} ท่าน) วันที่ ${booking.date} ออกจากระบบถาวรใช่หรือไม่? ระบบจะคืนโควตาที่นั่งให้อัตโนมัติ`,
+      details: [
+        `รหัสจอง: ${booking.bookingCode}`,
+        `เส้นทาง: ${booking.trailName}`,
+        `วันที่เดินป่า: ${booking.date} (${booking.timeSlot})`,
+      ],
+      confirmLabel: 'ยืนยันลบการจองถาวร',
+      isDanger: true,
+      action: async () => {
+        await deleteBookingOfficer(booking);
+        onBookingDeleted?.(booking.id);
+        await Promise.all([
+          loadBookings(),
+          loadMonthlyBookings(),
+          onRefreshAll(),
+        ]);
+        setFeedback({
+          type: 'success',
+          text: `ลบรายการจอง ${booking.bookingCode} และคืนโควตาวันที่ ${booking.date} เรียบร้อยแล้ว`,
+        });
+      },
+    });
+  };
+
+  const handleFullBackupToGoogleSheet = () => {
+    if (!user) return;
+    if (!workspaceToken) {
+      void onSignIn(true);
+      return;
     }
+    setConfirmState({
+      title: 'สำรองข้อมูลตั้งค่า & รายชื่อทั้งหมดลง Google Sheet',
+      description: backupConfig?.spreadsheetId
+        ? `ระบบจะอัปเดตข้อมูลล่าสุด (รายชื่อผู้จองทั้งหมดทุกวัน + การตั้งค่าระบบทั้ง 7 แท็บ) ลงในไฟล์ Google Sheet สำรองข้อมูล (${backupConfig.spreadsheetId})`
+        : `ระบบจะสร้างไฟล์ Google Sheet ใหม่ใน Google Drive ของเจ้าหน้าที่ (${user.email}) เพื่อเก็บสำรองข้อมูลการตั้งค่าและรายชื่อนักท่องเที่ยวทั้งหมด`,
+      details: [
+        `ประกอบด้วย 8 แผ่นงาน: รายชื่อผู้จองทั้งหมด, เส้นทาง, ตารางเวลา, บทเรียน, คู่มือห้องเรียน, ข้อสอบ, กฎระเบียบใบจอง, สารานุกรม&คลังภาพ`,
+      ],
+      confirmLabel: backupConfig?.spreadsheetId
+        ? 'อัปเดตสำรองข้อมูลเดี๋ยวนี้'
+        : 'สร้าง Google Sheet สำรองข้อมูล',
+      action: async () => {
+        const allBookings = await fetchAllBookingsForOfficer();
+        const res = await backupAllDataToGoogleSheet(
+          workspaceToken,
+          backupConfig?.spreadsheetId,
+          {
+            bookings: allBookings,
+            trails,
+            modules,
+            handbookItems,
+            bookingRules,
+            quizQuestions,
+            bookingSchedule,
+            ecologyEntries,
+          }
+        );
+        const savedCfg = await saveBackupSheetConfigOfficer(
+          {
+            spreadsheetId: res.spreadsheetId,
+            spreadsheetUrl: res.spreadsheetUrl,
+            lastBackedUpAt: new Date().toISOString(),
+            lastBackedUpBy: user.email || '',
+          },
+          user.uid
+        );
+        onBackupCompleted(savedCfg);
+        setFeedback({
+          type: 'success',
+          text: `สำรองข้อมูลทั้งหมด (${allBookings.length} รายการจอง และข้อมูลตั้งค่าระบบ 7 แท็บ) ลง Google Sheet เรียบร้อยแล้ว`,
+          linkUrl: res.spreadsheetUrl,
+          linkLabel: 'เปิดไฟล์ Google Sheet สำรองข้อมูล',
+        });
+      },
+    });
   };
 
   const handleDownloadCsv = () => {
@@ -516,11 +645,13 @@ export const StaffPortalSection: React.FC<Props> = ({
       imageUrl: '/src/assets/images/classroom_learning_hall_1796963022469.jpg',
     });
     setModuleTakeawaysText('');
+    setModuleImageError(null);
   };
 
   const openEditModule = (m: LearningModule) => {
     setEditingModule({ ...m });
     setModuleTakeawaysText((m.keyTakeaways || []).join('\n'));
+    setModuleImageError(null);
   };
 
   const handleSaveModule = async (e: React.FormEvent) => {
@@ -674,6 +805,91 @@ export const StaffPortalSection: React.FC<Props> = ({
     }
   };
 
+  // ─── Handbook Editor Handlers ───────────────────────────────────────────────
+  const openNewHandbookItem = (
+    defaultCat: NatureHandbookCategory = handbookCategoryFilter === 'all'
+      ? 'prep'
+      : handbookCategoryFilter
+  ) => {
+    const countInCat = handbookItems.filter((h) => h.category === defaultCat).length;
+    setEditingHandbook({
+      id: `hb-${Date.now()}`,
+      category: defaultCat,
+      order: countInCat + 1,
+      title: '',
+      detail: '',
+    });
+  };
+
+  const handleSaveHandbookItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingHandbook || !user) return;
+    setSavingHandbook(true);
+    try {
+      await saveHandbookItemOfficer(
+        {
+          ...editingHandbook,
+          id: sanitizeId(editingHandbook.id || `hb-${Date.now()}`),
+        },
+        user.uid
+      );
+      setEditingHandbook(null);
+      await onRefreshAll();
+      setFeedback({
+        type: 'success',
+        text: 'บันทึกข้อมูลคู่มือห้องเรียนธรรมชาติเรียบร้อยแล้ว',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'บันทึกคู่มือห้องเรียนธรรมชาติไม่สำเร็จ',
+      });
+    } finally {
+      setSavingHandbook(false);
+    }
+  };
+
+  // ─── Booking Rules Editor Handlers ──────────────────────────────────────────
+  const handleSaveBookingRules = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const cleanRules = rulesDraft.rules
+      .map((r) => ({ title: r.title.trim(), detail: r.detail.trim() }))
+      .filter((r) => r.title.length > 0 && r.detail.length > 0);
+    if (cleanRules.length === 0) {
+      setFeedback({
+        type: 'error',
+        text: 'กรุณาระบุกฎระเบียบอย่างน้อย 1 ข้อ',
+      });
+      return;
+    }
+    setSavingRules(true);
+    try {
+      await saveBookingRulesConfigOfficer(
+        {
+          ...rulesDraft,
+          rules: cleanRules,
+        },
+        user.uid
+      );
+      await onRefreshAll();
+      setFeedback({
+        type: 'success',
+        text: 'บันทึกกฎระเบียบข้อบังคับสำหรับพิมพ์ใบจองเรียบร้อยแล้ว',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'บันทึกกฎระเบียบไม่สำเร็จ',
+      });
+    } finally {
+      setSavingRules(false);
+    }
+  };
+
   // ─── Gallery Upload Handlers ────────────────────────────────────────────────
   const handleAddGalleryPhoto = (e: React.FormEvent) => {
     e.preventDefault();
@@ -777,96 +993,30 @@ export const StaffPortalSection: React.FC<Props> = ({
     }
   };
 
-  // ─── Unauthorized Gate ──────────────────────────────────────────────────────
+  // ─── Admin Guard (Login handled cleanly via discreet StaffLoginModal) ──────
   if (!user || !isAdmin) {
-    return (
-      <section
-        id="staff-portal"
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
-      >
-        <div className="bg-[#F9F6EB]/95 backdrop-blur-md border border-[#518E45]/40 rounded-2xl p-8 sm:p-12 text-center space-y-4 shadow-xl">
-          <ShieldCheck className="w-10 h-10 text-[#518E45] mx-auto" />
-          <p className="text-xs tracking-wide text-[#518E45] font-semibold">
-            ระบบหลังบ้านสำหรับเจ้าหน้าที่อุทยานแห่งชาติแม่วาง
-          </p>
-          <h2 className="text-2xl font-display font-bold text-[#20372F]">
-            เข้าสู่ระบบเจ้าหน้าที่ (Staff Back-Office)
-          </h2>
-          <p className="text-sm text-[#20372F]/80 max-w-lg mx-auto leading-relaxed">
-            สำหรับเจ้าหน้าที่ที่ได้รับสิทธิ์ (เช่น{' '}
-            <span className="font-mono">Maewang.np112@gmail.com</span>)
-            เพื่อจัดการข้อมูลเส้นทาง บทเรียน อัปโหลดรูปภาพ
-            และส่งออกหรือพิมพ์รายชื่อผู้จองเดินป่าประจำวัน
-          </p>
-          {user && !isAdmin && (
-            <div className="max-w-lg mx-auto bg-amber-50 border border-amber-300 text-amber-950 rounded-xl px-4 py-3 text-xs space-y-2">
-              <p>
-                บัญชี <span className="font-mono font-semibold">{user.email}</span>{' '}
-                {user.emailVerified
-                  ? 'ยังไม่มีสิทธิ์เจ้าหน้าที่ในระบบ กรุณาเปลี่ยนเป็นบัญชีเจ้าหน้าที่ที่ได้รับสิทธิ์'
-                  : 'ยังไม่ได้ยืนยันอีเมลสำหรับสิทธิ์เจ้าหน้าที่'}
-              </p>
-              {onSignOut && (
-                <button
-                  type="button"
-                  onClick={() => void onSignOut()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-400 text-amber-900 font-semibold hover:bg-amber-100 transition-colors"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>ออกจากระบบเพื่อเปลี่ยนบัญชี Google</span>
-                </button>
-              )}
-            </div>
-          )}
-          {authError && (
-            <div
-              role="alert"
-              className="max-w-xl mx-auto text-left bg-red-50 border border-red-300 text-red-900 rounded-xl px-4 py-3 text-xs flex items-start justify-between gap-3"
-            >
-              <div className="flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                <p className="leading-relaxed">{authError}</p>
-              </div>
-              {onClearAuthError && (
-                <button
-                  type="button"
-                  onClick={onClearAuthError}
-                  aria-label="ปิดข้อความแจ้งเตือน"
-                  className="text-red-500 hover:text-red-800 shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          )}
-          <div className="pt-2 flex flex-col items-center gap-2">
-            <GoogleSignInButton
-              onClick={() => void onSignIn(false)}
-              disabled={signingIn}
-              label={
-                signingIn
-                  ? 'กำลังเปิดหน้าต่าง Google Sign-In...'
-                  : 'Sign in with Google (เจ้าหน้าที่)'
-              }
-            />
-            <p className="text-[11px] text-[#20372F]/60">
-              หากกดแล้วหน้าต่างไม่เด้งขึ้น กรุณาตรวจสอบว่าเบราว์เซอร์ไม่ได้บล็อก Pop-up
-            </p>
-          </div>
-        </div>
-      </section>
-    );
+    return null;
   }
 
   return (
     <section
       id="staff-portal"
-      className="no-print max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8"
+      className="no-print max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-12 space-y-8"
     >
       {/* Screen Staff Back-Office Interface */}
       <div className="rounded-2xl bg-[#F9F6EB]/95 backdrop-blur-md border border-[#518E45]/40 p-6 sm:p-8 lg:p-10 space-y-6 shadow-xl">
         <div className="border-b border-[#518E45]/25 pb-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1.5">
+            {onBackHome && (
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#518E45] hover:text-[#20372F] transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>กลับหน้าหลักเว็บไซต์</span>
+              </button>
+            )}
             <p className="text-xs tracking-wide text-[#518E45] font-semibold">
               ระบบหลังบ้านเจ้าหน้าที่ · {user.email}
             </p>
@@ -895,6 +1045,16 @@ export const StaffPortalSection: React.FC<Props> = ({
               <Database className="w-3.5 h-3.5 text-[#518E45]" />
               <span>ซิงค์ข้อมูลเริ่มต้นลงฐานข้อมูล</span>
             </button>
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={() => void onSignOut()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-red-200 text-xs font-medium text-red-700 rounded-lg hover:bg-red-50 transition-colors whitespace-nowrap"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>ออกจากระบบ</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -949,8 +1109,10 @@ export const StaffPortalSection: React.FC<Props> = ({
             { id: 'roster', label: 'รายชื่อผู้จอง & ส่งออก' },
             { id: 'schedule', label: 'กำหนดวัน & เวลาเดินป่า' },
             { id: 'trails', label: 'จัดการเส้นทาง & แผนที่' },
+            { id: 'handbook', label: 'คู่มือห้องเรียนธรรมชาติ' },
             { id: 'modules', label: 'จัดการบทเรียนห้องเรียนรู้' },
             { id: 'quiz', label: 'แบบทดสอบรับเกียรติบัตร' },
+            { id: 'rules', label: 'กฎระเบียบใบจอง' },
             { id: 'ecology', label: 'สารานุกรมสิ่งมีชีวิต' },
             { id: 'gallery', label: 'เพิ่มรูปภาพ & คลังภาพ' },
           ].map((tab) => (
@@ -1121,6 +1283,50 @@ export const StaffPortalSection: React.FC<Props> = ({
                   <span>ลงตาราง Google Calendar</span>
                 </button>
               </div>
+
+              {/* Persistent Google Sheet Full System Backup Bar */}
+              <div className="pt-3 border-t border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F9F6EB]/80 rounded-xl p-3.5 border border-[#518E45]/25">
+                <div className="space-y-0.5 text-xs">
+                  <p className="font-semibold text-[#20372F] flex items-center gap-1.5">
+                    <FileSpreadsheet className="w-4 h-4 text-[#518E45]" />
+                    <span>สำรองข้อมูลตั้งค่า &amp; รายชื่อนักท่องเที่ยวทั้งหมดลง Google Sheet</span>
+                  </p>
+                  <p className="text-[11px] text-[#20372F]/75">
+                    {backupConfig?.lastBackedUpAt
+                      ? `สำรองข้อมูลล่าสุดเมื่อ ${new Date(
+                          backupConfig.lastBackedUpAt
+                        ).toLocaleString('th-TH')} โดย ${backupConfig.lastBackedUpBy || user.email}`
+                      : 'สร้างไฟล์ Google Sheet แยกแท็บเก็บทั้งรายชื่อผู้จองทั้งหมด เส้นทาง ตารางเวลา บทเรียน คู่มือ ข้อสอบ กฎระเบียบ และสารานุกรม'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {backupConfig?.spreadsheetUrl && (
+                    <a
+                      href={backupConfig.spreadsheetUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-[#518E45]/40 text-[#518E45] text-xs font-semibold rounded-lg hover:bg-[#518E45] hover:text-white transition-colors whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>เปิด Google Sheet สำรองข้อมูล</span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleFullBackupToGoogleSheet}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#518E45] text-white text-xs font-semibold rounded-lg hover:bg-[#20372F] transition-colors whitespace-nowrap"
+                  >
+                    <Database className="w-3.5 h-3.5" />
+                    <span>
+                      {!workspaceToken
+                        ? 'เชื่อมต่อ Google เพื่อสำรองข้อมูล Sheet'
+                        : backupConfig?.spreadsheetId
+                        ? 'อัปเดตสำรองข้อมูลลง Google Sheet'
+                        : 'สร้าง Google Sheet สำรองข้อมูลทั้งหมด'}
+                    </span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Roster Table */}
@@ -1194,18 +1400,39 @@ export const StaffPortalSection: React.FC<Props> = ({
                               ))}
                             </ul>
                           </td>
-                          <td className="py-3 px-4 whitespace-nowrap font-medium text-[#20372F]">
-                            {b.status === 'approved'
-                              ? 'อนุมัติแล้ว'
-                              : b.status === 'checked_in'
-                              ? 'เช็คอินแล้ว'
-                              : b.status === 'cancelled'
-                              ? 'ยกเลิก'
-                              : 'รอยืนยัน/อนุมัติ'}
+                          <td className="py-3 px-4 whitespace-nowrap font-medium text-[#20372F] space-y-1.5">
+                            <p>
+                              {b.status === 'approved'
+                                ? 'อนุมัติแล้ว'
+                                : b.status === 'checked_in'
+                                ? 'เช็คอินแล้ว'
+                                : b.status === 'cancelled'
+                                ? 'ยกเลิก'
+                                : 'รอยืนยัน/อนุมัติ'}
+                            </p>
+                            {b.emailSentAt ? (
+                              <span
+                                title={`ส่งเมื่อ ${new Date(
+                                  b.emailSentAt
+                                ).toLocaleString('th-TH')}${
+                                  b.emailSentTo ? ` ถึง ${b.emailSentTo}` : ''
+                                }`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#518E45]/15 border border-[#518E45]/40 text-[11px] font-semibold text-[#518E45]"
+                              >
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                <span>ส่งอีเมลแล้ว</span>
+                              </span>
+                            ) : (
+                              b.status !== 'cancelled' && (
+                                <span className="inline-block text-[11px] text-stone-400">
+                                  ยังไม่ส่งอีเมล
+                                </span>
+                              )
+                            )}
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
                             <div className="flex flex-col items-end gap-1.5">
-                              <div className="flex items-center gap-1">
+                              <div className="flex flex-wrap justify-end items-center gap-1">
                                 <button
                                   type="button"
                                   onClick={() => onPrintPass(b)}
@@ -1232,19 +1459,23 @@ export const StaffPortalSection: React.FC<Props> = ({
                                     อนุมัติ
                                   </button>
                                 )}
-                                {(b.status === 'approved' ||
+                                {(b.status === 'confirmed' ||
+                                  b.status === 'approved' ||
                                   b.status === 'checked_in') && (
                                   <button
                                     type="button"
-                                    disabled={sendingEmailId === b.id}
-                                    onClick={() => void handleSendOfficerEmail(b)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#518E45] hover:bg-[#518E45]/90 text-white font-semibold rounded text-[11px] disabled:opacity-50"
+                                    onClick={() => onOpenGmailCompose(b)}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors ${
+                                      b.emailSentAt
+                                        ? 'bg-white border-[#518E45]/45 text-[#518E45] hover:bg-[#F9F6EB]'
+                                        : 'bg-[#518E45] border-[#518E45] text-white hover:bg-[#20372F]'
+                                    }`}
                                   >
                                     <Mail className="w-3 h-3" />
                                     <span>
-                                      {sendingEmailId === b.id
-                                        ? 'กำลังส่ง...'
-                                        : 'ส่งอีเมล'}
+                                      {b.emailSentAt
+                                        ? 'ส่งเมลอีกครั้ง (Gmail)'
+                                        : 'ส่งอีเมล (Gmail)'}
                                     </span>
                                   </button>
                                 )}
@@ -1261,17 +1492,27 @@ export const StaffPortalSection: React.FC<Props> = ({
                                   </button>
                                 )}
                               </div>
-                              {b.status !== 'cancelled' && (
+                              <div className="flex items-center gap-3">
+                                {b.status !== 'cancelled' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleStatusChange(b, 'cancelled')
+                                    }
+                                    className="text-[11px] text-amber-800 hover:underline"
+                                  >
+                                    ยกเลิกรายการ
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    void handleStatusChange(b, 'cancelled')
-                                  }
-                                  className="text-[11px] text-red-700 hover:underline"
+                                  onClick={() => handleRequestDeleteBooking(b)}
+                                  className="inline-flex items-center gap-1 text-[11px] text-red-700 hover:text-red-900 hover:underline font-medium"
                                 >
-                                  ยกเลิกรายการ
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>ลบการจอง</span>
                                 </button>
-                              )}
+                              </div>
                             </div>
                           </td>
                         </tr>
@@ -1928,22 +2169,153 @@ export const StaffPortalSection: React.FC<Props> = ({
                       className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
                     />
                   </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-[#20372F] mb-1">
-                      ลิงก์รูปภาพประกอบ
+                  <div className="sm:col-span-2 bg-[#F9F6EB] p-4 rounded-xl border border-[#518E45]/35 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <label className="block text-xs font-bold text-[#20372F]">
+                          รูปภาพประกอบบทเรียน (อัปโหลดไฟล์รูปภาพได้เลย)
+                        </label>
+                        <p className="text-[11px] text-[#20372F]/75">
+                          เลือกรูปภาพจากเครื่องหรือมือถือได้โดยตรง (ระบบจะย่อขนาดให้อัตโนมัติ) หรือวางลิงก์รูปภาพด้านล่าง
+                        </p>
+                      </div>
+                      {editingModule.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingModule({
+                              ...editingModule,
+                              imageUrl: '',
+                            })
+                          }
+                          className="text-[11px] text-red-700 hover:underline font-medium"
+                        >
+                          ลบรูปภาพปัจจุบัน
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                      <div className="w-full sm:w-44 aspect-[16/10] rounded-lg overflow-hidden border border-[#518E45]/40 bg-white shrink-0">
+                        <SafeImage
+                          src={editingModule.imageUrl}
+                          alt={editingModule.title || 'ตัวอย่างรูปภาพประกอบบทเรียน'}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+
+                      <div className="flex-1 space-y-2 w-full">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="inline-flex items-center gap-2 px-4 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-bold rounded-lg hover:bg-[#518E45] hover:text-white transition-colors cursor-pointer">
+                            <ImagePlus className="w-4 h-4" />
+                            <span>
+                              {uploadingModuleImage
+                                ? 'กำลังประมวลผลรูปภาพ...'
+                                : 'อัปโหลดรูปภาพประกอบ'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              disabled={uploadingModuleImage}
+                              className="sr-only"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                setModuleImageError(null);
+                                setUploadingModuleImage(true);
+                                try {
+                                  const dataUrl = await compressImageFileToDataUrl(
+                                    file,
+                                    1080,
+                                    320000
+                                  );
+                                  setEditingModule((prev) =>
+                                    prev ? { ...prev, imageUrl: dataUrl } : prev
+                                  );
+                                } catch (err) {
+                                  setModuleImageError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'ไม่สามารถอัปโหลดรูปภาพได้'
+                                  );
+                                } finally {
+                                  setUploadingModuleImage(false);
+                                }
+                              }}
+                            />
+                          </label>
+                          {editingModule.imageUrl?.startsWith('data:image/') && (
+                            <span className="text-[11px] font-semibold text-[#518E45]">
+                              อัปโหลดรูปภาพจากเครื่องแล้ว
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={1000}
+                          value={
+                            editingModule.imageUrl?.startsWith('data:image/')
+                              ? ''
+                              : editingModule.imageUrl || ''
+                          }
+                          onChange={(e) =>
+                            setEditingModule({
+                              ...editingModule,
+                              imageUrl: e.target.value,
+                            })
+                          }
+                          placeholder="หรือวางลิงก์รูปภาพ (https://...) กรณีไม่ใช้อัปโหลดไฟล์"
+                          className="w-full px-3 py-1.5 bg-white border border-[#518E45]/40 rounded-lg text-xs"
+                        />
+                        <p className="text-[11px] text-[#20372F]/70">
+                          รองรับไฟล์ JPG, PNG, WebP จากคอมพิวเตอร์หรือมือถือ
+                        </p>
+                        {moduleImageError && (
+                          <p className="text-[11px] text-red-700 font-medium">
+                            {moduleImageError}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2 bg-[#F9F6EB] p-4 rounded-xl border border-[#518E45]/30 space-y-2">
+                    <label className="block text-xs font-semibold text-[#20372F] flex items-center gap-1.5">
+                      <PlayCircle className="w-4 h-4 text-[#518E45]" />
+                      <span>ลิงก์วิดีโอ YouTube สำหรับอบรมเบื้องต้น (เล่นได้โดยไม่ต้องลงชื่อเข้าใช้)</span>
                     </label>
                     <input
                       type="text"
-                      maxLength={1000}
-                      value={editingModule.imageUrl || ''}
+                      maxLength={800}
+                      value={editingModule.youtubeUrl || ''}
                       onChange={(e) =>
                         setEditingModule({
                           ...editingModule,
-                          imageUrl: e.target.value,
+                          youtubeUrl: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                      placeholder="วางลิงก์ YouTube เช่น https://www.youtube.com/watch?v=... หรือ https://youtu.be/... หรือโค้ด Embed"
+                      className="w-full px-3 py-2 bg-white border border-[#518E45]/40 rounded-lg text-sm font-mono"
                     />
+                    <p className="text-[11px] text-[#20372F]/75">
+                      รองรับทุกรูปแบบลิงก์ YouTube (watch?v=, youtu.be, Shorts, Live หรือ iframe embed) — แนะนำตั้งค่าวิดีโอเป็น &quot;สาธารณะ&quot; หรือ &quot;ไม่แสดงในรายการ&quot; และเปิดอนุญาตการฝัง (Allow embedding) เพื่อให้นักท่องเที่ยวเล่นได้ทันทีโดยไม่ต้องลงชื่อเข้าใช้ YouTube
+                    </p>
+                    {editingModule.youtubeUrl &&
+                      editingModule.youtubeUrl.trim().length > 0 && (
+                        <p
+                          className={`text-[11px] font-medium ${
+                            extractYouTubeVideoId(editingModule.youtubeUrl)
+                              ? 'text-[#518E45]'
+                              : 'text-red-700'
+                          }`}
+                        >
+                          {extractYouTubeVideoId(editingModule.youtubeUrl)
+                            ? `พบวิดีโอ YouTube รหัส: ${extractYouTubeVideoId(
+                                editingModule.youtubeUrl
+                              )} (จะแสดงตัวเล่นวิดีโอในบทเรียนทันที)`
+                            : 'รูปแบบลิงก์ YouTube ไม่ถูกต้อง กรุณาวางลิงก์ watch?v= หรือ youtu.be/'}
+                        </p>
+                      )}
                   </div>
                 </div>
                 <div className="flex justify-end gap-2">
@@ -1971,8 +2343,16 @@ export const StaffPortalSection: React.FC<Props> = ({
                   className="bg-white border border-[#518E45]/30 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
                   <div className="space-y-1">
-                    <p className="text-xs text-[#518E45]">
-                      ลำดับที่ {m.order} · {m.category}
+                    <p className="text-xs text-[#518E45] flex flex-wrap items-center gap-2">
+                      <span>
+                        ลำดับที่ {m.order} · {m.category}
+                      </span>
+                      {m.youtubeUrl && extractYouTubeVideoId(m.youtubeUrl) && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#20372F] text-[#F1CA30] text-[10px] font-semibold">
+                          <PlayCircle className="w-3 h-3" />
+                          <span>มีวิดีโอ YouTube</span>
+                        </span>
+                      )}
                     </p>
                     <h4 className="font-serif font-semibold text-base text-[#20372F]">
                       {m.title}
@@ -2576,6 +2956,419 @@ export const StaffPortalSection: React.FC<Props> = ({
               ))}
             </div>
           </div>
+        )}
+
+        {/* ─── TAB 3.7: MANAGE NATURE HANDBOOK ITEMS ───────────────────────── */}
+        {activeTab === 'handbook' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-serif font-semibold text-lg text-[#20372F]">
+                  คู่มือห้องเรียนธรรมชาติ ({handbookItems.length} รายการ)
+                </h3>
+                <p className="text-xs text-[#20372F]/75">
+                  เพิ่ม ลด หรือแก้ไขเนื้อหาการเตรียมตัว การปฐมพยาบาล การดำรงชีพในป่า และเช็กลิสต์ก่อนออกเดินหน้าเว็บไซต์
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openNewHandbookItem()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg hover:bg-[#20372F]/90"
+              >
+                <Plus className="w-4 h-4" />
+                <span>เพิ่มรายการคู่มือใหม่</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-white border border-[#518E45]/30 rounded-xl w-fit">
+              {(
+                [
+                  ['all', 'ทั้งหมด'],
+                  ['prep', HANDBOOK_CATEGORY_LABELS.prep],
+                  ['firstaid', HANDBOOK_CATEGORY_LABELS.firstaid],
+                  ['survival', HANDBOOK_CATEGORY_LABELS.survival],
+                  ['checklist', HANDBOOK_CATEGORY_LABELS.checklist],
+                ] as const
+              ).map(([catKey, catLabel]) => (
+                <button
+                  key={catKey}
+                  type="button"
+                  onClick={() => setHandbookCategoryFilter(catKey)}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                    handbookCategoryFilter === catKey
+                      ? 'bg-[#518E45] text-white'
+                      : 'text-[#20372F] hover:bg-[#F9F6EB]'
+                  }`}
+                >
+                  {catLabel}
+                </button>
+              ))}
+            </div>
+
+            {editingHandbook && (
+              <form
+                onSubmit={handleSaveHandbookItem}
+                className="bg-white border border-[#518E45]/40 rounded-xl p-6 space-y-4 shadow-xs"
+              >
+                <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+                  <div className="flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-[#518E45]" />
+                    <h4 className="font-serif font-semibold text-base text-[#20372F]">
+                      เพิ่ม / แก้ไขรายการคู่มือห้องเรียนธรรมชาติ
+                    </h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingHandbook(null)}
+                    className="text-xs text-stone-500 hover:text-[#20372F]"
+                  >
+                    ปิดฟอร์ม
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#20372F] mb-1">
+                      หมวดหมู่ *
+                    </label>
+                    <select
+                      value={editingHandbook.category}
+                      onChange={(e) =>
+                        setEditingHandbook({
+                          ...editingHandbook,
+                          category: e.target.value as NatureHandbookCategory,
+                        })
+                      }
+                      className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                    >
+                      {(Object.keys(HANDBOOK_CATEGORY_LABELS) as NatureHandbookCategory[]).map(
+                        (k) => (
+                          <option key={k} value={k}>
+                            {HANDBOOK_CATEGORY_LABELS[k]}
+                          </option>
+                        )
+                      )}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#20372F] mb-1">
+                      ลำดับที่แสดง
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={999}
+                      required
+                      value={editingHandbook.order}
+                      onChange={(e) =>
+                        setEditingHandbook({
+                          ...editingHandbook,
+                          order: Number(e.target.value),
+                        })
+                      }
+                      className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm font-mono tabular-nums"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-medium text-[#20372F] mb-1">
+                      หัวข้อคู่มือ / รายการเช็กลิสต์ *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={200}
+                      value={editingHandbook.title}
+                      onChange={(e) =>
+                        setEditingHandbook({
+                          ...editingHandbook,
+                          title: e.target.value,
+                        })
+                      }
+                      placeholder="เช่น น้ำดื่มและอาหารกลางวันแบบไร้ขยะ"
+                      className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-medium text-[#20372F] mb-1">
+                      รายละเอียดคำแนะนำ (ถ้าเป็นหมวดเช็กลิสต์ สามารถเว้นว่างได้)
+                    </label>
+                    <textarea
+                      rows={3}
+                      maxLength={2500}
+                      value={editingHandbook.detail}
+                      onChange={(e) =>
+                        setEditingHandbook({
+                          ...editingHandbook,
+                          detail: e.target.value,
+                        })
+                      }
+                      className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingHandbook(null)}
+                    className="px-4 py-2 bg-stone-100 text-[#20372F] text-xs font-medium rounded-lg"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingHandbook}
+                    className="px-5 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg disabled:opacity-50"
+                  >
+                    {savingHandbook ? 'กำลังบันทึก...' : 'บันทึกรายการคู่มือ'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {handbookItems
+                .filter(
+                  (item) =>
+                    handbookCategoryFilter === 'all' ||
+                    item.category === handbookCategoryFilter
+                )
+                .map((item) => (
+                  <div
+                    key={item.id}
+                    className="bg-white border border-[#518E45]/30 rounded-xl p-5 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold text-[#518E45]">
+                        {HANDBOOK_CATEGORY_LABELS[item.category]} · ลำดับ {item.order}
+                      </p>
+                      <h4 className="font-serif font-semibold text-base text-[#20372F]">
+                        {item.title}
+                      </h4>
+                      {item.detail && (
+                        <p className="text-xs text-stone-600 leading-relaxed whitespace-pre-line">
+                          {item.detail}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 pt-3 border-t border-stone-100">
+                      <button
+                        type="button"
+                        onClick={() => setEditingHandbook({ ...item })}
+                        className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-[#F9F6EB] border border-[#518E45]/30 text-[#20372F] text-xs font-medium rounded-lg hover:bg-[#F1CA30]/25"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>แก้ไข</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmState({
+                            title: 'ยืนยันการลบรายการคู่มือ',
+                            description: `ต้องการลบ "${item.title}" ออกจากคู่มือห้องเรียนธรรมชาติใช่หรือไม่?`,
+                            confirmLabel: 'ลบรายการ',
+                            isDanger: true,
+                            action: async () => {
+                              await deleteHandbookItemOfficer(item.id, user.uid);
+                              await onRefreshAll();
+                            },
+                          })
+                        }
+                        className="p-1.5 text-stone-500 hover:text-red-700"
+                        aria-label="ลบรายการคู่มือ"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
+        {/* ─── TAB 3.8: MANAGE BOOKING PASS RULES & REGULATIONS ────────────── */}
+        {activeTab === 'rules' && (
+          <form onSubmit={handleSaveBookingRules} className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-serif font-semibold text-lg text-[#20372F] flex items-center gap-2">
+                  <ShieldAlert className="w-5 h-5 text-[#518E45]" />
+                  <span>ปรับปรุงกฎระเบียบและข้อบังคับสำหรับพิมพ์ใบจอง</span>
+                </h3>
+                <p className="text-xs text-[#20372F]/75">
+                  ข้อมูลในหน้านี้จะแสดงโดยตรงบนใบยืนยันการจองเดินป่า (ทั้งหน้าพิมพ์และไฟล์ PDF ที่ส่งให้นักท่องเที่ยว)
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRulesDraft(DEFAULT_BOOKING_RULES_CONFIG)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#518E45]/40 text-xs font-medium text-[#20372F] rounded-lg hover:bg-[#F9F6EB]"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>คืนค่าเริ่มต้น</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRulesDraft((prev) => ({
+                      ...prev,
+                      rules: [
+                        ...prev.rules,
+                        { title: `ข้อ ${prev.rules.length + 1}`, detail: '' },
+                      ],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#518E45] text-white text-xs font-semibold rounded-lg hover:bg-[#20372F]"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>เพิ่มข้อระเบียบ</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#518E45]/35 rounded-xl p-6 space-y-5 shadow-xs">
+              <div>
+                <label className="block text-xs font-semibold text-[#20372F] mb-1.5">
+                  หัวข้อกรอบกฎระเบียบบนใบจอง *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={200}
+                  value={rulesDraft.headerTitle}
+                  onChange={(e) =>
+                    setRulesDraft({ ...rulesDraft, headerTitle: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm font-semibold text-[#20372F]"
+                />
+              </div>
+
+              <div className="space-y-3">
+                <label className="block text-xs font-semibold text-[#20372F]">
+                  รายการข้อบังคับและคำแนะนำ ({rulesDraft.rules.length} ข้อ)
+                </label>
+                {rulesDraft.rules.map((rule, rIdx) => (
+                  <div
+                    key={rIdx}
+                    className="p-4 rounded-xl bg-[#F9F6EB] border border-[#518E45]/30 space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-mono font-bold text-[#518E45]">
+                        ข้อที่ {rIdx + 1}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={rIdx === 0}
+                          onClick={() => {
+                            const next = [...rulesDraft.rules];
+                            [next[rIdx - 1], next[rIdx]] = [next[rIdx], next[rIdx - 1]];
+                            setRulesDraft({ ...rulesDraft, rules: next });
+                          }}
+                          className="p-1 text-stone-600 hover:text-[#20372F] disabled:opacity-30"
+                          aria-label="เลื่อนขึ้น"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={rIdx === rulesDraft.rules.length - 1}
+                          onClick={() => {
+                            const next = [...rulesDraft.rules];
+                            [next[rIdx + 1], next[rIdx]] = [next[rIdx], next[rIdx + 1]];
+                            setRulesDraft({ ...rulesDraft, rules: next });
+                          }}
+                          className="p-1 text-stone-600 hover:text-[#20372F] disabled:opacity-30"
+                          aria-label="เลื่อนลง"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        {rulesDraft.rules.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRulesDraft({
+                                ...rulesDraft,
+                                rules: rulesDraft.rules.filter((_, i) => i !== rIdx),
+                              })
+                            }
+                            className="p-1 text-stone-500 hover:text-red-700"
+                            aria-label="ลบข้อนี้"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                      <div className="sm:col-span-4">
+                        <input
+                          type="text"
+                          required
+                          maxLength={140}
+                          value={rule.title}
+                          onChange={(e) => {
+                            const next = [...rulesDraft.rules];
+                            next[rIdx] = { ...next[rIdx], title: e.target.value };
+                            setRulesDraft({ ...rulesDraft, rules: next });
+                          }}
+                          placeholder="หัวข้อย่อย"
+                          className="w-full px-3 py-2 bg-white border border-[#518E45]/40 rounded-lg text-xs font-semibold"
+                        />
+                      </div>
+                      <div className="sm:col-span-8">
+                        <textarea
+                          rows={2}
+                          required
+                          maxLength={600}
+                          value={rule.detail}
+                          onChange={(e) => {
+                            const next = [...rulesDraft.rules];
+                            next[rIdx] = { ...next[rIdx], detail: e.target.value };
+                            setRulesDraft({ ...rulesDraft, rules: next });
+                          }}
+                          placeholder="รายละเอียดข้อบังคับ..."
+                          className="w-full px-3 py-2 bg-white border border-[#518E45]/40 rounded-lg text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#20372F] mb-1.5">
+                  ข้อความท้ายกรอบกฎระเบียบ (เช่น อัตราค่าบริการเข้าอุทยานฯ)
+                </label>
+                <input
+                  type="text"
+                  maxLength={400}
+                  value={rulesDraft.feeFooterNote}
+                  onChange={(e) =>
+                    setRulesDraft({ ...rulesDraft, feeFooterNote: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-stone-200">
+                <button
+                  type="submit"
+                  disabled={savingRules}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#20372F] text-[#F1CA30] text-xs font-bold rounded-full hover:bg-[#518E45] hover:text-white transition-colors disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>
+                    {savingRules
+                      ? 'กำลังบันทึก...'
+                      : 'บันทึกกฎระเบียบใบจองทั้งหมด'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </form>
         )}
 
         {/* ─── TAB 4: GALLERY & DRIVE PHOTO UPLOAD ──────────────────────────── */}

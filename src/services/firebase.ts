@@ -1,8 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  setPersistence,
   signInWithPopup,
   signOut,
   type User,
@@ -13,6 +15,13 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId || '(default)');
 export const auth = getAuth(app);
+void setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+export const FIREBASE_PROJECT_INFO = {
+  projectId: firebaseConfig.projectId,
+  authDomain: firebaseConfig.authDomain,
+  databaseId: (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId || '(default)',
+};
 
 export const HEAD_OFFICER_EMAIL = 'maewang.np112@gmail.com';
 
@@ -141,17 +150,25 @@ export function formatFirebaseAuthError(error: unknown): string {
   const errObj = error as { code?: string; message?: string } | null;
   const code = typeof errObj?.code === 'string' ? errObj.code : '';
   const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  const inIframe = typeof window !== 'undefined' && window.self !== window.top;
 
   switch (code) {
     case 'auth/popup-blocked':
-      return 'เบราว์เซอร์บล็อกหน้าต่างเข้าสู่ระบบ Google (Popup) กรุณาอนุญาต Pop-up สำหรับเว็บไซต์นี้ หรือเปิดเว็บนี้ในแท็บเบราว์เซอร์ใหม่โดยตรงแล้วลองอีกครั้ง';
+      return 'เบราว์เซอร์บล็อกหน้าต่างเข้าสู่ระบบ Google (Popup) กรุณาอนุญาต Pop-up หรือกดปุ่ม "เปิดเว็บในแท็บใหม่เพื่อล็อกอิน" ด้านล่าง';
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
-      return 'หน้าต่างเข้าสู่ระบบถูกปิดก่อนดำเนินการเสร็จสิ้น กรุณากดปุ่มเข้าสู่ระบบใหม่อีกครั้ง';
+      return inIframe
+        ? `หน้าต่างเข้าสู่ระบบถูกปิดหรือเบราว์เซอร์บล็อกการสื่อสารในกรอบ Preview (iframe) แนะนำให้กดปุ่ม "เปิดเว็บในแท็บใหม่เพื่อล็อกอิน" ด้านล่างแล้วล็อกอินอีกครั้ง`
+        : 'หน้าต่างเข้าสู่ระบบถูกปิดก่อนดำเนินการเสร็จสิ้น กรุณากดปุ่มเข้าสู่ระบบใหม่อีกครั้ง';
     case 'auth/unauthorized-domain':
-      return `โดเมนปัจจุบัน (${host || 'unknown'}) ยังไม่ได้รับอนุญาตใน Firebase Authentication > Settings > Authorized domains กรุณาเพิ่มโดเมนนี้ใน Firebase Console ก่อนเข้าสู่ระบบ`;
+      return `โดเมนปัจจุบัน (${host || 'unknown'}) ยังไม่ได้รับอนุญาตใน Firebase โปรเจกต์ "${FIREBASE_PROJECT_INFO.projectId}" (กรุณาตรวจสอบว่าได้เพิ่มโดเมนในโปรเจกต์ ${FIREBASE_PROJECT_INFO.projectId} > Authentication > Settings > Authorized domains ครบถ้วนแล้ว)`;
     case 'auth/operation-not-allowed':
-      return 'ยังไม่ได้เปิดใช้งาน Google Sign-In ใน Firebase Console (Authentication > Sign-in method)';
+      return `ยังไม่ได้เปิดใช้งาน Google Sign-In ใน Firebase โปรเจกต์ "${FIREBASE_PROJECT_INFO.projectId}" (Authentication > Sign-in method > Google > Enable)`;
+    case 'auth/web-storage-unsupported':
+    case 'auth/internal-error':
+      return inIframe
+        ? `เบราว์เซอร์จำกัดการเข้าถึง Storage/Popup ภายในกรอบ Preview กรุณากดปุ่ม "เปิดเว็บในแท็บใหม่เพื่อล็อกอิน" เพื่อเข้าสู่ระบบจากหน้าต่างหลักโดยตรง`
+        : `เกิดข้อผิดพลาดภายในระบบยืนยันตัวตน (${code}) กรุณารีเฟรชหน้าเว็บหรืออนุญาตคุกกี้ของบุคคลที่สาม (Cookies) แล้วลองใหม่`;
     case 'auth/network-request-failed':
       return 'ไม่สามารถเชื่อมต่อเครือข่ายกับระบบยืนยันตัวตนของ Google ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่';
     case 'auth/account-exists-with-different-credential':

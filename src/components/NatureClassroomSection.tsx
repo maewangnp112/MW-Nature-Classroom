@@ -17,15 +17,21 @@ import {
   TreePine,
 } from 'lucide-react';
 import {
-  CHECKLIST_ITEMS,
   DEFAULT_ECOLOGY_ENTRIES,
+  DEFAULT_HANDBOOK_ITEMS,
   PARK_OFFICIAL_INFO,
 } from '../data/defaultParkData';
-import type { EcologyEntry, GalleryPhoto, LearningModule } from '../types/park';
+import type {
+  EcologyEntry,
+  GalleryPhoto,
+  LearningModule,
+  NatureHandbookItem,
+} from '../types/park';
 import { SafeImage } from './SafeImage';
 
 interface Props {
   modules: LearningModule[];
+  handbookItems?: NatureHandbookItem[];
   ecologyEntries: EcologyEntry[];
   gallery: GalleryPhoto[];
   onStartBooking: () => void;
@@ -36,8 +42,34 @@ interface Props {
 
 type GuideTab = 'prep' | 'firstaid' | 'survival';
 
+function renderHandbookIcon(idx: number, category: NatureHandbookItem['category']) {
+  if (category === 'survival') {
+    const icons = [Compass, Droplets, Shield];
+    const Icon = icons[idx % icons.length];
+    return <Icon className="w-7 h-7 text-[#518E45]" />;
+  }
+  if (category === 'prep') {
+    const icons = [Droplets, Compass, TreePine, Backpack];
+    const Icon = icons[idx % icons.length];
+    const isGold = idx % 2 === 1;
+    return (
+      <span
+        className={`inline-flex items-center justify-center w-12 h-12 rounded-xl shrink-0 ${
+          isGold
+            ? 'bg-[#F1CA30]/25 text-[#20372F]'
+            : 'bg-[#518E45]/15 text-[#518E45]'
+        }`}
+      >
+        <Icon className="w-6 h-6" />
+      </span>
+    );
+  }
+  return <HeartPulse className="w-5 h-5 text-[#518E45]" />;
+}
+
 export const NatureClassroomSection: React.FC<Props> = ({
   modules,
+  handbookItems,
   ecologyEntries,
   gallery,
   onStartBooking,
@@ -48,6 +80,23 @@ export const NatureClassroomSection: React.FC<Props> = ({
   const [guideTab, setGuideTab] = useState<GuideTab>('prep');
   const entries =
     ecologyEntries.length > 0 ? ecologyEntries : DEFAULT_ECOLOGY_ENTRIES;
+  const activeHandbook =
+    handbookItems && handbookItems.length > 0
+      ? handbookItems
+      : DEFAULT_HANDBOOK_ITEMS;
+  const prepItems = activeHandbook
+    .filter((item) => item.category === 'prep')
+    .sort((a, b) => a.order - b.order);
+  const firstAidItems = activeHandbook
+    .filter((item) => item.category === 'firstaid')
+    .sort((a, b) => a.order - b.order);
+  const survivalItems = activeHandbook
+    .filter((item) => item.category === 'survival')
+    .sort((a, b) => a.order - b.order);
+  const checklistItems = activeHandbook
+    .filter((item) => item.category === 'checklist')
+    .sort((a, b) => a.order - b.order);
+
   const [selectedEcologyId, setSelectedEcologyId] = useState<string>(
     entries[0]?.id || ''
   );
@@ -259,50 +308,22 @@ export const NatureClassroomSection: React.FC<Props> = ({
           {guideTab === 'prep' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-7 grid grid-cols-1 gap-4">
-                <article className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex items-start gap-4">
-                  <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#518E45]/15 text-[#518E45] shrink-0">
-                    <Droplets className="w-6 h-6" />
-                  </span>
-                  <div className="space-y-1">
-                    <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                      1. น้ำดื่มและอาหารกลางวันแบบไร้ขยะ
-                    </h3>
-                    <p className="text-sm text-[#20372F]/85 leading-relaxed">
-                      เตรียมน้ำดื่มอย่างน้อย 1–2 ลิตรต่อคนในกระติกพกพาที่ใช้ซ้ำได้
-                      และเตรียมอาหารกลางวันสำหรับรับประทานที่จุดพักน้ำตกม่านฟ้าหรือดอยต๊อดโดยลดบรรจุภัณฑ์พลาสติก
-                    </p>
-                  </div>
-                </article>
-
-                <article className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex items-start gap-4">
-                  <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#F1CA30]/25 text-[#20372F] shrink-0">
-                    <Compass className="w-6 h-6" />
-                  </span>
-                  <div className="space-y-1">
-                    <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                      2. รองเท้าและเครื่องแต่งกายที่เหมาะสม
-                    </h3>
-                    <p className="text-sm text-[#20372F]/85 leading-relaxed">
-                      สวมรองเท้าเดินป่าหรือรองเท้าหุ้มส้นที่มีดอกยางยึดเกาะดี
-                      เสื้อผ้าแขนยาวระบายอากาศได้ดี เพื่อป้องกันกิ่งไม้ แมลง และทางชันสลับลำธาร
-                    </p>
-                  </div>
-                </article>
-
-                <article className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex items-start gap-4">
-                  <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#518E45]/15 text-[#518E45] shrink-0">
-                    <TreePine className="w-6 h-6" />
-                  </span>
-                  <div className="space-y-1">
-                    <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                      3. ข้อปฏิบัติ “นำขึ้นเท่าไร นำลงเท่านั้น”
-                    </h3>
-                    <p className="text-sm text-[#20372F]/85 leading-relaxed">
-                      เดินตามเส้นทางที่กำหนด ไม่ส่งเสียงดังรบกวนสัตว์ป่า
-                      ไม่เก็บหรือเคลื่อนย้ายพืชพรรณ หอยทากต้นไม้ และนำขยะทุกชิ้นกลับออกมา
-                    </p>
-                  </div>
-                </article>
+                {prepItems.map((item, idx) => (
+                  <article
+                    key={item.id}
+                    className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex items-start gap-4"
+                  >
+                    {renderHandbookIcon(idx, 'prep')}
+                    <div className="space-y-1">
+                      <h3 className="font-display font-semibold text-lg text-[#20372F]">
+                        {item.title}
+                      </h3>
+                      <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
+                        {item.detail}
+                      </p>
+                    </div>
+                  </article>
+                ))}
               </div>
 
               <aside className="lg:col-span-5 rounded-xl bg-[#20372F] text-[#F9F6EB] p-6 sm:p-8 space-y-5 shadow-md border border-[#518E45]/45">
@@ -313,10 +334,13 @@ export const NatureClassroomSection: React.FC<Props> = ({
                   <CheckCircle2 className="w-6 h-6 text-[#F1CA30]" />
                 </div>
                 <ul className="space-y-3 text-sm text-[#F9F6EB]">
-                  {CHECKLIST_ITEMS.map((item) => (
-                    <li key={item} className="flex items-center gap-2.5">
-                      <CheckCircle2 className="w-4 h-4 text-[#F1CA30] shrink-0" />
-                      <span>{item}</span>
+                  {checklistItems.map((item) => (
+                    <li key={item.id} className="flex items-start gap-2.5">
+                      <CheckCircle2 className="w-4 h-4 text-[#F1CA30] shrink-0 mt-0.5" />
+                      <span>
+                        {item.title}
+                        {item.detail ? ` — ${item.detail}` : ''}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -335,35 +359,19 @@ export const NatureClassroomSection: React.FC<Props> = ({
           {guideTab === 'firstaid' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-7 grid grid-cols-1 gap-4">
-                <article className="rounded-xl bg-white p-6 border border-[#518E45]/30 space-y-1.5">
-                  <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                    ตะคริวและข้อเท้าแพลง
-                  </h3>
-                  <p className="text-sm text-[#20372F]/85 leading-relaxed">
-                    หยุดพักในที่ร่ม ยืดกล้ามเนื้ออย่างช้าๆ
-                    ประคบเย็นด้วยน้ำจากลำธารหรือผ้าชุบน้ำ และพันผ้ายืดพยุงข้อเท้าก่อนเดินต่อ
-                  </p>
-                </article>
-
-                <article className="rounded-xl bg-white p-6 border border-[#518E45]/30 space-y-1.5">
-                  <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                    แมลงสัตว์กัดต่อยและทากดูดเลือด
-                  </h3>
-                  <p className="text-sm text-[#20372F]/85 leading-relaxed">
-                    ล้างแผลด้วยน้ำสะอาด ซับเลือดให้แห้ง ไม่ดึงทากออกแรงๆ
-                    ให้ใช้สเปรย์กันทากหรือน้ำเกลือ หากมีอาการแพ้รุนแรงให้แจ้งเจ้าหน้าที่ทันที
-                  </p>
-                </article>
-
-                <article className="rounded-xl bg-white p-6 border border-[#518E45]/30 space-y-1.5">
-                  <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                    ภาวะขาดน้ำและอ่อนเพลียจากความร้อน
-                  </h3>
-                  <p className="text-sm text-[#20372F]/85 leading-relaxed">
-                    จิบน้ำผสมเกลือแร่ทีละน้อย คลายกระดุมเสื้อผ้า
-                    พักในจุดที่มีอากาศถ่ายเทและร่มเงาไม้
-                  </p>
-                </article>
+                {firstAidItems.map((item) => (
+                  <article
+                    key={item.id}
+                    className="rounded-xl bg-white p-6 border border-[#518E45]/30 space-y-1.5"
+                  >
+                    <h3 className="font-display font-semibold text-lg text-[#20372F]">
+                      {item.title}
+                    </h3>
+                    <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
+                      {item.detail}
+                    </p>
+                  </article>
+                ))}
               </div>
 
               <aside className="lg:col-span-5 rounded-xl bg-[#20372F] text-[#F9F6EB] p-6 sm:p-8 space-y-4 shadow-md border border-[#518E45]/45">
@@ -399,39 +407,20 @@ export const NatureClassroomSection: React.FC<Props> = ({
           {/* Panel 3: Forest Survival */}
           {guideTab === 'survival' && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <article className="rounded-xl bg-white p-6 border border-[#518E45]/30 space-y-3">
-                <Compass className="w-7 h-7 text-[#518E45]" />
-                <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                  การสังเกตป้ายและพิกัด
-                </h3>
-                <p className="text-sm text-[#20372F]/85 leading-relaxed">
-                  จดจำพิกัดจุดเริ่มต้น (ฝายแม่ตืน / หน่วยพิทักษ์ มว.1)
-                  และเดินตามป้ายบอกทางสีเขียว-เหลือง
-                  หากพลัดหลงให้หยุดอยู่กับที่และเป่านกหวีดเป็นจังหวะ
-                </p>
-              </article>
-
-              <article className="rounded-xl bg-white p-6 border border-[#518E45]/30 space-y-3">
-                <Droplets className="w-7 h-7 text-[#518E45]" />
-                <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                  ตาน้ำและลำห้วยธรรมชาติ
-                </h3>
-                <p className="text-sm text-[#20372F]/85 leading-relaxed">
-                  ตาน้ำคือจุดกำเนิดของลำห้วยที่มีน้ำใสไหลตลอดปี
-                  ห้ามใช้สบู่หรือสารเคมีลงในลำธารเพื่อรักษาความสะอาดให้สัตว์ป่าและชุมชนปลายน้ำ
-                </p>
-              </article>
-
-              <article className="rounded-xl bg-white p-6 border border-[#518E45]/30 space-y-3">
-                <Shield className="w-7 h-7 text-[#518E45]" />
-                <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                  การปฏิบัติเมื่อพบร่องรอยสัตว์ป่า
-                </h3>
-                <p className="text-sm text-[#20372F]/85 leading-relaxed">
-                  รักษาระยะห่าง ไม่เข้าใกล้หรือส่งเสียงดัง
-                  ถอยกลับอย่างสงบตามเส้นทางเดิม และแจ้งเจ้าหน้าที่หน่วยพิทักษ์เพื่อความปลอดภัย
-                </p>
-              </article>
+              {survivalItems.map((item, idx) => (
+                <article
+                  key={item.id}
+                  className="rounded-xl bg-white p-6 border border-[#518E45]/30 space-y-3"
+                >
+                  {renderHandbookIcon(idx, 'survival')}
+                  <h3 className="font-display font-semibold text-lg text-[#20372F]">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
+                    {item.detail}
+                  </p>
+                </article>
+              ))}
             </div>
           )}
         </div>

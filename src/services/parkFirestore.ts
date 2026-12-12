@@ -14,10 +14,12 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  DEFAULT_BOOKING_RULES_CONFIG,
   DEFAULT_BOOKING_SCHEDULE,
   DEFAULT_ECO_QUIZ_QUESTIONS,
   DEFAULT_ECOLOGY_ENTRIES,
   DEFAULT_GALLERY_PHOTOS,
+  DEFAULT_HANDBOOK_ITEMS,
   DEFAULT_LEARNING_MODULES,
   DEFAULT_TRAILS,
   TIME_SLOTS,
@@ -26,16 +28,22 @@ import {
   BOOKING_CODE_PATTERN,
   clampString,
   DATE_PATTERN,
+  extractYouTubeVideoId,
   isDateBookable,
+  normalizeYouTubeWatchUrl,
   sanitizeId,
   type AdminUser,
+  type BackupSheetConfig,
   type Booking,
+  type BookingRulesConfig,
   type BookingSchedule,
   type BookingStatus,
   type DailyQuota,
   type EcologyEntry,
   type GalleryPhoto,
   type LearningModule,
+  type NatureHandbookCategory,
+  type NatureHandbookItem,
   type Participant,
   type QuizQuestion,
   type Trail,
@@ -248,6 +256,51 @@ export async function fetchGalleryPhotos(): Promise<GalleryPhoto[]> {
     return snap.docs.map((d) => d.data() as GalleryPhoto);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'galleryPhotos');
+  }
+}
+
+export async function fetchHandbookItems(): Promise<NatureHandbookItem[]> {
+  try {
+    const q = query(collection(db, 'handbookItems'), orderBy('order', 'asc'), limit(120));
+    const snap = await getDocs(q);
+    if (snap.empty) return DEFAULT_HANDBOOK_ITEMS;
+    return snap.docs.map((d) => d.data() as NatureHandbookItem);
+  } catch {
+    return DEFAULT_HANDBOOK_ITEMS;
+  }
+}
+
+export async function fetchBookingRulesConfig(): Promise<BookingRulesConfig> {
+  try {
+    const snap = await getDoc(doc(db, 'bookingRules', 'global'));
+    if (!snap.exists()) return DEFAULT_BOOKING_RULES_CONFIG;
+    const raw = snap.data() as Partial<BookingRulesConfig>;
+    return {
+      id: 'global',
+      headerTitle:
+        typeof raw.headerTitle === 'string' && raw.headerTitle.trim()
+          ? raw.headerTitle
+          : DEFAULT_BOOKING_RULES_CONFIG.headerTitle,
+      rules: Array.isArray(raw.rules) ? raw.rules : DEFAULT_BOOKING_RULES_CONFIG.rules,
+      feeFooterNote:
+        typeof raw.feeFooterNote === 'string'
+          ? raw.feeFooterNote
+          : DEFAULT_BOOKING_RULES_CONFIG.feeFooterNote,
+      updatedAt: raw.updatedAt,
+      updatedBy: raw.updatedBy,
+    };
+  } catch {
+    return DEFAULT_BOOKING_RULES_CONFIG;
+  }
+}
+
+export async function fetchBackupSheetConfig(): Promise<BackupSheetConfig | null> {
+  try {
+    const snap = await getDoc(doc(db, 'backupConfig', 'global'));
+    if (!snap.exists()) return null;
+    return snap.data() as BackupSheetConfig;
+  } catch {
+    return null;
   }
 }
 
@@ -560,6 +613,56 @@ export async function updateBookingStatus(
   }
 }
 
+export async function deleteBookingOfficer(booking: Booking): Promise<void> {
+  const bookingRef = doc(db, 'bookings', booking.id);
+  try {
+    const batch = writeBatch(db);
+    batch.delete(bookingRef);
+    if (booking.status !== 'cancelled') {
+      const quotaId = `${booking.trailId}_${booking.date}`;
+      const quotaRef = doc(db, 'dailyQuotas', quotaId);
+      const qSnap = await getDoc(quotaRef);
+      if (qSnap.exists()) {
+        const cur = (qSnap.data() as DailyQuota).bookedCount || 0;
+        batch.update(quotaRef, {
+          bookedCount: Math.max(0, cur - booking.participantCount),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `bookings/${booking.id}`);
+  }
+}
+
+export async function markBookingEmailSentOfficer(
+  bookingId: string,
+  sentBy: string,
+  sentTo: string,
+  clear = false
+): Promise<{ emailSentAt: string; emailSentBy: string; emailSentTo: string }> {
+  const ref = doc(db, 'bookings', bookingId);
+  const sentAt = clear ? '' : new Date().toISOString();
+  const cleanBy = clear ? '' : clampString(sentBy || 'เจ้าหน้าที่อุทยานฯ', 160);
+  const cleanTo = clear ? '' : clampString(sentTo || '', 400);
+  try {
+    await updateDoc(ref, {
+      emailSentAt: sentAt,
+      emailSentBy: cleanBy,
+      emailSentTo: cleanTo,
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      emailSentAt: sentAt,
+      emailSentBy: cleanBy,
+      emailSentTo: cleanTo,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `bookings/${bookingId}`);
+  }
+}
+
 export async function updateTrekBookingDetails(params: {
   booking: Booking;
   trail: Trail;
@@ -809,6 +912,12 @@ export async function saveLearningModuleOfficer(
   officerUid: string
 ): Promise<LearningModule> {
   const id = sanitizeId(mod.id || `module-${Date.now()}`);
+  const rawYoutube = (mod.youtubeUrl || '').trim();
+  const normalizedYoutube = rawYoutube ? normalizeYouTubeWatchUrl(rawYoutube) : null;
+  if (rawYoutube && !normalizedYoutube) {
+    throw new Error('ลิงก์ YouTube ไม่ถูกต้อง กรุณาวางลิงก์จาก youtube.com หรือ youtu.be');
+  }
+
   const payload: Record<string, unknown> = {
     id,
     order: Math.min(999, Math.max(0, Math.round(Number(mod.order) || 1))),
@@ -822,11 +931,38 @@ export async function saveLearningModuleOfficer(
   if (mod.keyTakeaways && mod.keyTakeaways.length > 0) {
     payload.keyTakeaways = mod.keyTakeaways.slice(0, 10).map((k) => clampString(k, 300));
   }
-  if (mod.imageUrl?.trim()) payload.imageUrl = mod.imageUrl.trim().slice(0, 350000);
+  const cleanedImageUrl = mod.imageUrl?.trim() || '';
+  if (cleanedImageUrl) {
+    if (cleanedImageUrl.length > 350000) {
+      throw new Error('ขนาดรูปภาพประกอบบทเรียนใหญ่เกินกำหนด กรุณาอัปโหลดรูปภาพใหม่');
+    }
+    payload.imageUrl = cleanedImageUrl;
+  }
+  if (normalizedYoutube) payload.youtubeUrl = clampString(normalizedYoutube, 300);
 
   try {
-    await setDoc(doc(db, 'learningModules', id), payload);
-    return { ...mod, id };
+    const existingSnap = await getDocs(query(collection(db, 'learningModules'), limit(1)));
+    if (existingSnap.empty) {
+      const batch = writeBatch(db);
+      for (const def of DEFAULT_LEARNING_MODULES) {
+        if (def.id === id) continue;
+        batch.set(doc(db, 'learningModules', def.id), {
+          ...def,
+          updatedAt: serverTimestamp(),
+          updatedBy: officerUid,
+        });
+      }
+      batch.set(doc(db, 'learningModules', id), payload);
+      await batch.commit();
+    } else {
+      await setDoc(doc(db, 'learningModules', id), payload);
+    }
+    return {
+      ...mod,
+      id,
+      imageUrl: cleanedImageUrl || undefined,
+      youtubeUrl: normalizedYoutube || undefined,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `learningModules/${id}`);
   }
@@ -1038,6 +1174,156 @@ export async function fetchAdminUsers(): Promise<AdminUser[]> {
   }
 }
 
+export async function saveHandbookItemOfficer(
+  item: NatureHandbookItem,
+  officerUid: string
+): Promise<NatureHandbookItem> {
+  const id = sanitizeId(item.id || `hb-${Date.now()}`);
+  const allowedCategories: NatureHandbookCategory[] = [
+    'prep',
+    'firstaid',
+    'survival',
+    'checklist',
+  ];
+  const category = allowedCategories.includes(item.category)
+    ? item.category
+    : 'prep';
+  const cleanTitle = clampString(item.title || '', 200);
+  if (cleanTitle.length < 1) {
+    throw new Error('กรุณากรอกหัวข้อคู่มือห้องเรียนธรรมชาติ');
+  }
+  const cleanDetail = clampString(item.detail || '', 2000);
+  const safeOrder = Math.min(999, Math.max(0, Math.round(Number(item.order) || 1)));
+
+  const payload = {
+    id,
+    category,
+    order: safeOrder,
+    title: cleanTitle,
+    detail: cleanDetail,
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+
+  try {
+    const existingSnap = await getDocs(query(collection(db, 'handbookItems'), limit(1)));
+    if (existingSnap.empty) {
+      const batch = writeBatch(db);
+      for (const def of DEFAULT_HANDBOOK_ITEMS) {
+        if (def.id === id) continue;
+        batch.set(doc(db, 'handbookItems', def.id), {
+          ...def,
+          updatedAt: serverTimestamp(),
+          updatedBy: officerUid,
+        });
+      }
+      batch.set(doc(db, 'handbookItems', id), payload);
+      await batch.commit();
+    } else {
+      await setDoc(doc(db, 'handbookItems', id), payload);
+    }
+    return {
+      id,
+      category,
+      order: safeOrder,
+      title: cleanTitle,
+      detail: cleanDetail,
+      updatedBy: officerUid,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `handbookItems/${id}`);
+  }
+}
+
+export async function deleteHandbookItemOfficer(
+  itemId: string,
+  officerUid?: string
+): Promise<void> {
+  try {
+    const existingSnap = await getDocs(query(collection(db, 'handbookItems'), limit(1)));
+    if (existingSnap.empty && officerUid) {
+      const batch = writeBatch(db);
+      for (const def of DEFAULT_HANDBOOK_ITEMS) {
+        if (def.id === itemId) continue;
+        batch.set(doc(db, 'handbookItems', def.id), {
+          ...def,
+          updatedAt: serverTimestamp(),
+          updatedBy: officerUid,
+        });
+      }
+      await batch.commit();
+      return;
+    }
+    await deleteDoc(doc(db, 'handbookItems', itemId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `handbookItems/${itemId}`);
+  }
+}
+
+export async function saveBookingRulesConfigOfficer(
+  config: Omit<BookingRulesConfig, 'id' | 'updatedAt' | 'updatedBy'>,
+  officerUid: string
+): Promise<BookingRulesConfig> {
+  const headerTitle =
+    clampString(config.headerTitle || '', 200) ||
+    DEFAULT_BOOKING_RULES_CONFIG.headerTitle;
+  const rules = (config.rules || [])
+    .map((r) => ({
+      title: clampString(r.title || '', 200),
+      detail: clampString(r.detail || '', 1000),
+    }))
+    .filter((r) => r.title.length > 0)
+    .slice(0, 30);
+  const feeFooterNote = clampString(config.feeFooterNote || '', 400);
+
+  const payload = {
+    id: 'global',
+    headerTitle,
+    rules,
+    feeFooterNote,
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+
+  try {
+    await setDoc(doc(db, 'bookingRules', 'global'), payload);
+    return {
+      id: 'global',
+      headerTitle,
+      rules,
+      feeFooterNote,
+      updatedBy: officerUid,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'bookingRules/global');
+  }
+}
+
+export async function saveBackupSheetConfigOfficer(
+  config: Omit<BackupSheetConfig, 'id' | 'updatedAt' | 'updatedBy'>,
+  officerUid: string
+): Promise<BackupSheetConfig> {
+  const payload = {
+    id: 'global',
+    spreadsheetId: clampString(config.spreadsheetId, 200),
+    spreadsheetUrl: clampString(config.spreadsheetUrl, 400),
+    lastBackedUpAt: clampString(config.lastBackedUpAt, 64),
+    lastBackedUpBy: clampString(config.lastBackedUpBy, 160),
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+  try {
+    await setDoc(doc(db, 'backupConfig', 'global'), payload);
+    return {
+      ...config,
+      id: 'global',
+      updatedBy: officerUid,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'backupConfig/global');
+  }
+}
+
 export async function seedDefaultParkDataOfficer(officerUid: string): Promise<void> {
   try {
     const batch = writeBatch(db);
@@ -1069,6 +1355,18 @@ export async function seedDefaultParkDataOfficer(officerUid: string): Promise<vo
         updatedBy: officerUid,
       });
     }
+    for (const hb of DEFAULT_HANDBOOK_ITEMS) {
+      batch.set(doc(db, 'handbookItems', hb.id), {
+        ...hb,
+        updatedAt: serverTimestamp(),
+        updatedBy: officerUid,
+      });
+    }
+    batch.set(doc(db, 'bookingRules', 'global'), {
+      ...DEFAULT_BOOKING_RULES_CONFIG,
+      updatedAt: serverTimestamp(),
+      updatedBy: officerUid,
+    });
     for (const photo of DEFAULT_GALLERY_PHOTOS) {
       batch.set(doc(db, 'galleryPhotos', photo.id), {
         ...photo,

@@ -96,7 +96,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'order', 'category', 'title', 'subtitle', 'content',
-          'keyTakeaways', 'imageUrl', 'updatedAt', 'updatedBy'
+          'keyTakeaways', 'imageUrl', 'youtubeUrl', 'updatedAt', 'updatedBy'
         ]) &&
         isValidId(data.id) &&
         data.order is number && data.order >= 0 && data.order <= 999 &&
@@ -106,6 +106,7 @@ service cloud.firestore {
         data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
         (!('keyTakeaways' in data) || (data.keyTakeaways is list && data.keyTakeaways.size() <= 10 && (data.keyTakeaways.size() == 0 || (data.keyTakeaways[0] is string && data.keyTakeaways[0].size() <= 300)))) &&
         (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000)) &&
+        (!('youtubeUrl' in data) || (data.youtubeUrl is string && data.youtubeUrl.size() <= 300)) &&
         data.updatedAt is timestamp &&
         data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
     }
@@ -146,6 +147,7 @@ service cloud.firestore {
           'id', 'bookingCode', 'ownerUid', 'trailId', 'trailName', 'date', 'timeSlot',
           'leaderName', 'phone', 'email', 'emergencyContact', 'participantCount',
           'participants', 'ecoPledgeAccepted', 'notes', 'status', 'officerNote',
+          'emailSentAt', 'emailSentBy', 'emailSentTo',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -181,6 +183,9 @@ service cloud.firestore {
         (!('notes' in data) || (data.notes is string && data.notes.size() <= 600)) &&
         data.status in ['confirmed', 'approved', 'checked_in', 'cancelled'] &&
         (!('officerNote' in data) || (data.officerNote is string && data.officerNote.size() <= 400)) &&
+        (!('emailSentAt' in data) || (data.emailSentAt is string && data.emailSentAt.size() <= 64)) &&
+        (!('emailSentBy' in data) || (data.emailSentBy is string && data.emailSentBy.size() <= 160)) &&
+        (!('emailSentTo' in data) || (data.emailSentTo is string && data.emailSentTo.size() <= 400)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -257,6 +262,61 @@ service cloud.firestore {
         data.correctIndex is int &&
         data.correctIndex >= 0 &&
         data.correctIndex < data.options.size() &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidHandbookItem(data) {
+      return data.keys().hasAll([
+          'id', 'category', 'order', 'title', 'detail', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'category', 'order', 'title', 'detail', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.category in ['prep', 'firstaid', 'survival', 'checklist'] &&
+        data.order is number && data.order >= 0 && data.order <= 999 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.detail is string && data.detail.size() <= 2000 &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidBookingRules(data) {
+      return data.keys().hasAll([
+          'id', 'headerTitle', 'rules', 'feeFooterNote', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'headerTitle', 'rules', 'feeFooterNote', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.headerTitle is string && data.headerTitle.size() >= 1 && data.headerTitle.size() <= 200 &&
+        data.rules is list &&
+        data.rules.size() <= 30 &&
+        (data.rules.size() == 0 || (
+          data.rules[0] is map &&
+          data.rules[0].keys().hasAll(['title', 'detail']) &&
+          data.rules[0].keys().hasOnly(['title', 'detail']) &&
+          data.rules[0].title is string && data.rules[0].title.size() >= 1 && data.rules[0].title.size() <= 200 &&
+          data.rules[0].detail is string && data.rules[0].detail.size() <= 1000
+        )) &&
+        data.feeFooterNote is string && data.feeFooterNote.size() <= 400 &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidBackupConfig(data) {
+      return data.keys().hasAll([
+          'id', 'spreadsheetId', 'spreadsheetUrl', 'lastBackedUpAt', 'lastBackedUpBy', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'spreadsheetId', 'spreadsheetUrl', 'lastBackedUpAt', 'lastBackedUpBy', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.spreadsheetId is string && data.spreadsheetId.size() >= 1 && data.spreadsheetId.size() <= 200 &&
+        data.spreadsheetUrl is string && data.spreadsheetUrl.size() >= 1 && data.spreadsheetUrl.size() <= 400 &&
+        data.lastBackedUpAt is string && data.lastBackedUpAt.size() >= 1 && data.lastBackedUpAt.size() <= 64 &&
+        data.lastBackedUpBy is string && data.lastBackedUpBy.size() >= 1 && data.lastBackedUpBy.size() <= 160 &&
         data.updatedAt is timestamp &&
         data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
     }
@@ -462,6 +522,63 @@ service cloud.firestore {
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(questionId);
+    }
+
+    // ─── Nature Classroom Handbook Collection ─────────────────────────────────
+    match /handbookItems/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(itemId) &&
+        isValidHandbookItem(incoming()) &&
+        incoming().id == itemId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(itemId) &&
+        isValidHandbookItem(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    // ─── Editable Booking Rules Collection ────────────────────────────────────
+    match /bookingRules/{ruleId} {
+      allow get: if isValidId(ruleId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(ruleId) &&
+        isValidBookingRules(incoming()) &&
+        incoming().id == ruleId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(ruleId) &&
+        isValidBookingRules(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(ruleId);
+    }
+
+    // ─── Officer-Only Google Sheet Backup Configuration ───────────────────────
+    match /backupConfig/{configId} {
+      allow get: if isAdmin() && isValidId(configId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(configId) &&
+        isValidBackupConfig(incoming()) &&
+        incoming().id == configId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(configId) &&
+        isValidBackupConfig(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(configId);
     }
   }
 }

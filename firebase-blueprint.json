@@ -44,6 +44,7 @@
         "content": { "type": "string", "minLength": 1, "maxLength": 4000 },
         "keyTakeaways": { "type": "array" },
         "imageUrl": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "youtubeUrl": { "type": "string", "minLength": 0, "maxLength": 300 },
         "updatedAt": { "type": "string", "format": "date-time" },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
       },
@@ -102,6 +103,9 @@
         "notes": { "type": "string", "minLength": 0, "maxLength": 600 },
         "status": { "type": "string", "enum": ["confirmed", "approved", "checked_in", "cancelled"] },
         "officerNote": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "emailSentAt": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "emailSentBy": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "emailSentTo": { "type": "string", "minLength": 0, "maxLength": 400 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -168,6 +172,50 @@
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
       },
       "required": ["id", "order", "question", "options", "correctIndex", "updatedAt", "updatedBy"]
+    },
+    "NatureHandbookItem": {
+      "title": "NatureHandbookItem",
+      "description": "Public nature classroom handbook card or checklist item managed by park officers",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["prep", "firstaid", "survival", "checklist"] },
+        "order": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "detail": { "type": "string", "minLength": 0, "maxLength": 2000 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "category", "order", "title", "detail", "updatedAt", "updatedBy"]
+    },
+    "BookingRulesConfig": {
+      "title": "BookingRulesConfig",
+      "description": "Editable park regulations and fee notice printed on tourist booking passes",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "headerTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "rules": { "type": "array" },
+        "feeFooterNote": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "headerTitle", "rules", "feeFooterNote", "updatedAt", "updatedBy"]
+    },
+    "BackupSheetConfig": {
+      "title": "BackupSheetConfig",
+      "description": "Officer-only persistent Google Sheet backup target metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "spreadsheetId": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "spreadsheetUrl": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "lastBackedUpAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "lastBackedUpBy": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "spreadsheetId", "spreadsheetUrl", "lastBackedUpAt", "lastBackedUpBy", "updatedAt", "updatedBy"]
     }
   },
   "firestore": {
@@ -206,6 +254,18 @@
     "/quizQuestions/{questionId}": {
       "schema": { "$ref": "#/entities/QuizQuestion" },
       "description": "Publicly readable eco-readiness certificate quiz questions managed by park officers"
+    },
+    "/handbookItems/{itemId}": {
+      "schema": { "$ref": "#/entities/NatureHandbookItem" },
+      "description": "Publicly readable Nature Classroom handbook cards and checklists managed by park officers"
+    },
+    "/bookingRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/BookingRulesConfig" },
+      "description": "Publicly readable park rules and fee note printed on booking passes managed by park officers"
+    },
+    "/backupConfig/{configId}": {
+      "schema": { "$ref": "#/entities/BackupSheetConfig" },
+      "description": "Officer-only persistent Google Sheet backup target tracking"
     }
   }
 }
