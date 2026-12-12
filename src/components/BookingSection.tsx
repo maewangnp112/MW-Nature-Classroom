@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Calendar,
   CalendarClock,
   Car,
   CheckCircle2,
@@ -12,9 +11,9 @@ import {
   Download,
   Info,
   Leaf,
-  Pencil,
   Plus,
   Printer,
+  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import {
@@ -23,11 +22,10 @@ import {
   VEHICLE_TYPE_OPTIONS,
 } from '../data/defaultParkData';
 import {
+  clearLegacyGuestBookingStorage,
   createTrekBooking,
   fetchDailyQuota,
   fetchMonthlyQuotas,
-  loadGuestBookings,
-  updateBookingStatus,
 } from '../services/parkFirestore';
 import {
   formatAnnualClosureSummary,
@@ -41,8 +39,6 @@ import {
 } from '../types/park';
 import { downloadBookingPassPdf } from '../utils/bookingPdf';
 import { BookingCalendar } from './BookingCalendar';
-import { ConfirmDialog } from './ConfirmDialog';
-import { EditBookingModal } from './EditBookingModal';
 import { SafeImage } from './SafeImage';
 
 interface Props {
@@ -54,8 +50,6 @@ interface Props {
   onChangeDate: (date: string) => void;
   bookingSchedule: BookingSchedule;
   bookingRulesConfig?: BookingRulesConfig;
-  myBookings: Booking[];
-  onRefreshBookings: () => Promise<void>;
   onRefreshQuota: (trailId: string, date: string) => Promise<void>;
   onPrintPass: (booking: Booking, justBooked?: boolean) => void;
   onOpenFeesPage: () => void;
@@ -115,8 +109,6 @@ export const BookingSection: React.FC<Props> = ({
   onChangeDate,
   bookingSchedule,
   bookingRulesConfig,
-  myBookings,
-  onRefreshBookings,
   onRefreshQuota,
   onPrintPass,
   onOpenFeesPage,
@@ -173,15 +165,18 @@ export const BookingSection: React.FC<Props> = ({
   const [lastCreatedBooking, setLastCreatedBooking] = useState<Booking | null>(
     null
   );
-  const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
-  const [cancelling, setCancelling] = useState(false);
-  const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
-  const [guestBookings, setGuestBookings] = useState<Booking[]>(() =>
-    loadGuestBookings()
-  );
   const [participantWarning, setParticipantWarning] = useState<string | null>(
     null
   );
+
+  useEffect(() => {
+    clearLegacyGuestBookingStorage();
+  }, []);
+
+  const clearRecentConfirmation = () => {
+    setLastCreatedBooking(null);
+    setSuccessMsg(null);
+  };
 
   useEffect(() => {
     if (!availableTimeSlots.includes(timeSlot)) {
@@ -249,6 +244,7 @@ export const BookingSection: React.FC<Props> = ({
     value: string | number
   ) => {
     setParticipantWarning(null);
+    clearRecentConfirmation();
     setParticipants((prev) =>
       prev.map((item, i) => {
         if (i !== idx) return item;
@@ -266,6 +262,7 @@ export const BookingSection: React.FC<Props> = ({
   };
 
   const handleAddOneParticipant = () => {
+    clearRecentConfirmation();
     for (let i = 0; i < participants.length; i += 1) {
       const err = validateParticipantComplete(participants[i], i);
       if (err) {
@@ -292,6 +289,7 @@ export const BookingSection: React.FC<Props> = ({
   };
 
   const handleSelectCalendarDate = (isoDate: string) => {
+    clearRecentConfirmation();
     onChangeDate(isoDate);
     const monthPart = isoDate.slice(0, 7);
     if (monthPart !== calendarMonth) setCalendarMonth(monthPart);
@@ -358,12 +356,8 @@ export const BookingSection: React.FC<Props> = ({
         ...prev,
         [selectedDate]: (prev[selectedDate] || 0) + created.participantCount,
       }));
-      setGuestBookings(loadGuestBookings());
       setLastCreatedBooking(created);
-      await Promise.all([
-        onRefreshBookings(),
-        onRefreshQuota(selectedTrail.id, selectedDate),
-      ]);
+      await onRefreshQuota(selectedTrail.id, selectedDate);
       setSuccessMsg(
         `บันทึกคำขอจองเส้นทางเรียบร้อยแล้ว! รหัสอ้างอิง ${created.bookingCode}`
       );
@@ -377,26 +371,6 @@ export const BookingSection: React.FC<Props> = ({
       );
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleConfirmCancel = async () => {
-    if (!cancelTarget) return;
-    setCancelling(true);
-    try {
-      await updateBookingStatus(cancelTarget, 'cancelled');
-      await onRefreshBookings();
-      if (selectedTrail) {
-        const nextMap = await fetchMonthlyQuotas(selectedTrail.id, calendarMonth);
-        setMonthlyQuotas(nextMap);
-      }
-      setCancelTarget(null);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'ไม่สามารถยกเลิกการจองได้'
-      );
-    } finally {
-      setCancelling(false);
     }
   };
 
@@ -457,7 +431,10 @@ export const BookingSection: React.FC<Props> = ({
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => onChangeTrailId(t.id)}
+                      onClick={() => {
+                        clearRecentConfirmation();
+                        onChangeTrailId(t.id);
+                      }}
                       className={`text-left rounded-xl p-4 border-2 transition-colors flex flex-col gap-1 ${
                         active
                           ? 'border-[#20372F] bg-[#F1CA30]/20'
@@ -601,6 +578,13 @@ export const BookingSection: React.FC<Props> = ({
                             <Printer className="w-3.5 h-3.5" />
                             <span>เปิดหน้าต่างพิมพ์ใบจอง</span>
                           </button>
+                          <button
+                            type="button"
+                            onClick={clearRecentConfirmation}
+                            className="inline-flex items-center gap-1 px-3 py-2 bg-white border border-[#518E45]/40 text-[#20372F] text-xs font-medium rounded-full hover:bg-stone-100 transition-colors whitespace-nowrap"
+                          >
+                            <span>เสร็จสิ้น / ซ่อนเอกสารนี้</span>
+                          </button>
                         </div>
                       )}
                     </div>
@@ -634,7 +618,10 @@ export const BookingSection: React.FC<Props> = ({
                         </label>
                         <select
                           value={timeSlot}
-                          onChange={(e) => setTimeSlot(e.target.value)}
+                          onChange={(e) => {
+                            clearRecentConfirmation();
+                            setTimeSlot(e.target.value);
+                          }}
                           className="w-full px-3.5 py-2.5 bg-[#F9F6EB] border border-[#518E45]/45 rounded-lg text-sm focus:outline-none focus:border-[#20372F]"
                         >
                           {availableTimeSlots.map((slot) => (
@@ -931,7 +918,10 @@ export const BookingSection: React.FC<Props> = ({
                         rows={2}
                         maxLength={500}
                         value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
+                        onChange={(e) => {
+                          clearRecentConfirmation();
+                          setNotes(e.target.value);
+                        }}
                         className="w-full px-3.5 py-2.5 bg-[#F9F6EB] border border-[#518E45]/45 rounded-lg text-sm focus:outline-none focus:border-[#20372F]"
                       />
                     </div>
@@ -940,7 +930,10 @@ export const BookingSection: React.FC<Props> = ({
                       <input
                         type="checkbox"
                         checked={ecoPledge}
-                        onChange={(e) => setEcoPledge(e.target.checked)}
+                        onChange={(e) => {
+                          clearRecentConfirmation();
+                          setEcoPledge(e.target.checked);
+                        }}
                         className="mt-1 h-4 w-4 accent-[#518E45]"
                       />
                       <span className="text-xs text-[#20372F] leading-relaxed">
@@ -1080,179 +1073,37 @@ export const BookingSection: React.FC<Props> = ({
               </aside>
             )}
 
-            {/* My Passes Panel */}
-            <div
-              id="my-passes"
-              className="bg-white border border-[#518E45]/35 rounded-2xl p-6 space-y-4 shadow-xs"
-            >
+            {/* PDPA Privacy & Security Notice (Officer-Only History Access) */}
+            <div className="bg-white border border-[#518E45]/35 rounded-2xl p-6 space-y-3 shadow-xs">
               <div className="flex items-center justify-between border-b border-[#518E45]/25 pb-3">
                 <div>
                   <p className="text-xs text-[#518E45] font-medium">
-                    ประวัติและเอกสารการจอง
+                    การคุ้มครองข้อมูลส่วนบุคคล (PDPA)
                   </p>
                   <h3 className="font-display font-bold text-lg text-[#20372F]">
-                    ใบจองเดินป่าของฉัน
+                    ความปลอดภัยของข้อมูลการจอง
                   </h3>
                 </div>
-                <Calendar className="w-5 h-5 text-[#518E45]" />
+                <ShieldCheck className="w-5 h-5 text-[#518E45] shrink-0" />
               </div>
 
-              {(() => {
-                const mergedMap = new Map<string, Booking>();
-                for (const b of myBookings) mergedMap.set(b.id, b);
-                for (const b of guestBookings) {
-                  if (!mergedMap.has(b.id)) mergedMap.set(b.id, b);
-                }
-                const displayedBookings = Array.from(mergedMap.values()).sort(
-                  (a, b) => (b.date > a.date ? 1 : -1)
-                );
-
-                if (displayedBookings.length === 0) {
-                  return (
-                    <p className="text-xs text-[#20372F]/75 py-6 text-center leading-relaxed">
-                      ยังไม่มีรายการจองบนอุปกรณ์นี้
-                      เลือกเส้นทางและวันเดินทางจากด้านซ้ายเพื่อกรอกข้อมูลและรับใบจองเดินป่าพร้อมไฟล์
-                      PDF ได้ทันทีโดยไม่ต้องลงชื่อเข้าใช้
-                    </p>
-                  );
-                }
-
-                return (
-                  <div className="space-y-3">
-                    {displayedBookings.map((bk) => {
-                      const statusLabel =
-                        bk.status === 'approved'
-                          ? 'อนุมัติแล้ว'
-                          : bk.status === 'checked_in'
-                          ? 'เช็คอินแล้ว'
-                          : bk.status === 'cancelled'
-                          ? 'ยกเลิกแล้ว'
-                          : 'ยืนยันการจอง';
-                      const canMutateSignedIn = Boolean(
-                        user && bk.ownerUid === user.uid
-                      );
-
-                      return (
-                        <div
-                          key={bk.id}
-                          className="p-4 bg-[#F9F6EB] border border-[#518E45]/30 rounded-xl space-y-3"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="font-mono text-xs font-semibold text-[#518E45] tabular-nums">
-                                {bk.bookingCode}
-                              </p>
-                              <p className="font-display font-semibold text-sm text-[#20372F] mt-0.5">
-                                {bk.trailName}
-                              </p>
-                            </div>
-                            <span className="text-xs font-semibold text-[#20372F] whitespace-nowrap">
-                              {statusLabel}
-                            </span>
-                          </div>
-
-                          <div className="text-xs text-[#20372F]/85 flex flex-wrap gap-x-3 gap-y-1">
-                            <span className="font-mono tabular-nums">
-                              {bk.date}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{bk.timeSlot}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">
-                              {bk.participantCount} ท่าน
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => onPrintPass(bk, false)}
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-full hover:bg-[#518E45] hover:text-white transition-colors whitespace-nowrap"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>พิมพ์ใบจอง / PDF</span>
-                            </button>
-                            {canMutateSignedIn &&
-                              (bk.status === 'confirmed' ||
-                                bk.status === 'approved') && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingBooking(bk)}
-                                    className="inline-flex items-center gap-1 px-3 py-2 bg-white border border-[#518E45]/40 text-[#20372F] text-xs font-semibold rounded-full hover:bg-[#F1CA30]/30 transition-colors whitespace-nowrap"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5 text-[#518E45]" />
-                                    <span>แก้ไขรายชื่อ</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setCancelTarget(bk)}
-                                    className="px-3.5 py-2 bg-white border border-[#518E45]/40 text-[#20372F] text-xs font-medium rounded-full hover:bg-red-50 hover:text-red-800 hover:border-red-300 whitespace-nowrap"
-                                  >
-                                    ยกเลิก
-                                  </button>
-                                </>
-                              )}
-                          </div>
-
-                          {!canMutateSignedIn && (
-                            <p className="text-[11px] text-[#20372F]/70">
-                              หากต้องการเปลี่ยนแปลงหรือยกเลิกข้อมูล กรุณาแจ้งเจ้าหน้าที่ โทร.{' '}
-                              {PARK_OFFICIAL_INFO.phone}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
+              <div className="space-y-2 text-xs text-[#20372F]/85 leading-relaxed">
+                <p>
+                  เพื่อความปลอดภัยของข้อมูลส่วนบุคคลของนักท่องเที่ยว
+                  ระบบจะ<strong>ไม่แสดงประวัติการจองหรือเลขเอกสารการจองย้อนหลัง</strong>
+                  ในหน้าสำหรับนักท่องเที่ยว
+                </p>
+                <p>
+                  กรุณาดาวน์โหลดไฟล์ PDF หรือพิมพ์ใบจองเก็บไว้ทันทีหลังยืนยันการจองสำเร็จ
+                  หากต้องการตรวจสอบ แก้ไข หรือขอรับเอกสารย้อนหลัง
+                  ข้อมูลทั้งหมดสามารถเข้าถึงและตรวจสอบได้โดย<strong>เจ้าหน้าที่อุทยานแห่งชาติแม่วางเท่านั้น</strong>{' '}
+                  (โทร. <span className="font-mono font-semibold text-[#20372F]">{PARK_OFFICIAL_INFO.phone}</span>)
+                </p>
+              </div>
             </div>
           </div>
         </div>
       </div>
-
-      <ConfirmDialog
-        open={Boolean(cancelTarget)}
-        title="ยืนยันการยกเลิกใบจองเดินป่า"
-        description={
-          cancelTarget
-            ? `คุณต้องการยกเลิกรายการจอง ${cancelTarget.bookingCode} (${cancelTarget.trailName}) วันที่ ${cancelTarget.date} ใช่หรือไม่?`
-            : ''
-        }
-        confirmLabel="ยืนยันยกเลิกการจอง"
-        isDanger
-        isBusy={cancelling}
-        onConfirm={handleConfirmCancel}
-        onCancel={() => setCancelTarget(null)}
-      />
-
-      <EditBookingModal
-        booking={editingBooking}
-        trails={trails}
-        timeSlots={availableTimeSlots}
-        isOfficer={false}
-        onClose={() => setEditingBooking(null)}
-        onSaved={async (updated) => {
-          setSuccessMsg(
-            `แก้ไขข้อมูลและรายชื่อผู้ร่วมเดินทางสำหรับรหัส ${updated.bookingCode} เรียบร้อยแล้ว`
-          );
-          if (lastCreatedBooking?.id === updated.id) {
-            setLastCreatedBooking(updated);
-          }
-          await Promise.all([
-            onRefreshBookings(),
-            onRefreshQuota(updated.trailId, updated.date),
-          ]);
-          if (selectedTrail) {
-            const nextMap = await fetchMonthlyQuotas(
-              selectedTrail.id,
-              calendarMonth
-            );
-            setMonthlyQuotas(nextMap);
-          }
-        }}
-      />
     </section>
   );
 };

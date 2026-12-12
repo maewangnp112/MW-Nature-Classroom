@@ -52,8 +52,8 @@ import {
 } from '../types/park';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
-const GUEST_UID_STORAGE_KEY = 'mw_guest_uid_v1';
-const GUEST_BOOKINGS_STORAGE_KEY = 'mw_guest_bookings_v1';
+const LEGACY_GUEST_UID_STORAGE_KEY = 'mw_guest_uid_v1';
+const LEGACY_GUEST_BOOKINGS_STORAGE_KEY = 'mw_guest_bookings_v1';
 
 function createRandomToken(length = 16): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -72,42 +72,20 @@ function createRandomToken(length = 16): string {
   return result.slice(0, length);
 }
 
-export function getOrCreateGuestUid(): string {
-  try {
-    const existing = localStorage.getItem(GUEST_UID_STORAGE_KEY);
-    if (existing && /^guest_[a-zA-Z0-9_\-]{16,64}$/.test(existing)) {
-      return existing;
-    }
-    const created = `guest_${createRandomToken(24)}`;
-    localStorage.setItem(GUEST_UID_STORAGE_KEY, created);
-    return created;
-  } catch {
-    return `guest_${createRandomToken(24)}`;
-  }
+export function createEphemeralGuestUid(): string {
+  return `guest_${createRandomToken(24)}`;
 }
 
-export function loadGuestBookings(): Booking[] {
+/**
+ * Clears any legacy tourist booking records or guest IDs previously cached in localStorage
+ * so subsequent tourists on shared devices cannot view previous visitors' PII or booking codes.
+ */
+export function clearLegacyGuestBookingStorage(): void {
   try {
-    const raw = localStorage.getItem(GUEST_BOOKINGS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (b): b is Booking =>
-        Boolean(b && typeof b === 'object' && typeof b.id === 'string' && typeof b.bookingCode === 'string')
-    );
+    localStorage.removeItem(LEGACY_GUEST_BOOKINGS_STORAGE_KEY);
+    localStorage.removeItem(LEGACY_GUEST_UID_STORAGE_KEY);
   } catch {
-    return [];
-  }
-}
-
-export function saveGuestBooking(booking: Booking): void {
-  try {
-    const existing = loadGuestBookings().filter((b) => b.id !== booking.id);
-    const next = [booking, ...existing].slice(0, 30);
-    localStorage.setItem(GUEST_BOOKINGS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota errors
+    // Ignore storage access errors
   }
 }
 
@@ -395,21 +373,6 @@ export async function fetchMonthlyQuotas(
   }
 }
 
-export async function fetchMyBookings(uid: string): Promise<Booking[]> {
-  try {
-    const q = query(
-      collection(db, 'bookings'),
-      where('ownerUid', '==', uid),
-      limit(50)
-    );
-    const snap = await getDocs(q);
-    const list = snap.docs.map((d) => d.data() as Booking);
-    return list.sort((a, b) => (b.date > a.date ? 1 : -1));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'bookings');
-  }
-}
-
 export async function fetchAllBookingsForOfficer(dateFilter?: string): Promise<Booking[]> {
   try {
     const q = dateFilter
@@ -588,7 +551,7 @@ export async function createTrekBooking(params: {
   const effectiveOwnerUid =
     params.ownerUid && params.ownerUid.trim().length > 0
       ? params.ownerUid.trim()
-      : getOrCreateGuestUid();
+      : createEphemeralGuestUid();
   const bookingId = `bk_${Date.now()}_${createRandomToken(14)}`;
   const rawCode = `MW-${cleanDate.replace(/-/g, '')}-${createRandomToken(4).toUpperCase()}`;
   const bookingCode = BOOKING_CODE_PATTERN.test(rawCode) ? rawCode : `MW-${Date.now()}`;
@@ -630,9 +593,6 @@ export async function createTrekBooking(params: {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    if (effectiveOwnerUid.startsWith('guest_')) {
-      saveGuestBooking(createdBooking);
-    }
     return createdBooking;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `bookings/${bookingId}`);

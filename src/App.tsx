@@ -42,6 +42,7 @@ import {
 } from './services/firebase';
 import {
   checkIsAdminOfficer,
+  clearLegacyGuestBookingStorage,
   fetchBackupSheetConfig,
   fetchBookingRulesConfig,
   fetchBookingSchedule,
@@ -50,7 +51,6 @@ import {
   fetchGalleryPhotos,
   fetchHandbookItems,
   fetchLearningModules,
-  fetchMyBookings,
   fetchQuizQuestions,
   fetchTrails,
   markBookingEmailSentOfficer,
@@ -104,7 +104,6 @@ export default function App() {
   const [bookingSchedule, setBookingSchedule] = useState<BookingSchedule>(
     DEFAULT_BOOKING_SCHEDULE
   );
-  const [myBookings, setMyBookings] = useState<Booking[]>([]);
   const [quotaMap, setQuotaMap] = useState<Record<string, number>>({});
 
   const [selectedTrailId, setSelectedTrailId] = useState<string>(
@@ -181,16 +180,8 @@ export default function App() {
     }
   }, [refreshQuotasForDate, selectedDate]);
 
-  const refreshUserBookings = useCallback(async (uid: string) => {
-    try {
-      const list = await fetchMyBookings(uid);
-      setMyBookings(list);
-    } catch (err) {
-      console.error('Failed to load user bookings:', err);
-    }
-  }, []);
-
   useEffect(() => {
+    clearLegacyGuestBookingStorage();
     void testFirestoreConnection();
     void refreshPublicData();
   }, []);
@@ -218,16 +209,17 @@ export default function App() {
             setBackupConfig(null);
           }
         });
-        void refreshUserBookings(authUser.uid);
       } else {
         setIsAdmin(false);
-        setMyBookings([]);
         setBackupConfig(null);
+        setPrintablePass(null);
+        setPrintableDailyRoster(null);
+        setGmailComposeBooking(null);
         setActiveView((prev) => (prev === 'staff' ? 'home' : prev));
       }
     });
     return unsubscribe;
-  }, [refreshUserBookings]);
+  }, []);
 
   const handleSignIn = async (requestConsent = false) => {
     setAuthError(null);
@@ -242,7 +234,6 @@ export default function App() {
         res.user.emailVerified
       );
       setIsAdmin(adminOk);
-      await refreshUserBookings(res.user.uid);
       if (adminOk) {
         void fetchBackupSheetConfig()
           .then(setBackupConfig)
@@ -263,6 +254,9 @@ export default function App() {
     setAuthError(null);
     try {
       await signOutGoogle();
+      setPrintablePass(null);
+      setPrintableDailyRoster(null);
+      setGmailComposeBooking(null);
       setActiveView((prev) => (prev === 'staff' ? 'home' : prev));
     } catch (err) {
       console.error('Sign out failed:', err);
@@ -494,10 +488,6 @@ export default function App() {
                   onChangeDate={setSelectedDate}
                   bookingSchedule={bookingSchedule}
                   bookingRulesConfig={bookingRules}
-                  myBookings={myBookings}
-                  onRefreshBookings={async () => {
-                    if (user) await refreshUserBookings(user.uid);
-                  }}
                   onRefreshQuota={async (tId, dStr) => {
                     const count = await fetchDailyQuota(tId, dStr).catch(() => 0);
                     setQuotaMap((prev) => ({ ...prev, [tId]: count }));

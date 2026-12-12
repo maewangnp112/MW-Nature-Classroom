@@ -418,14 +418,10 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(quotaId);
     }
 
-    // ─── Bookings Collection (PII Protected, Guest Submit Without Login) ─────
+    // ─── Bookings Collection (PII Protected, Officer-Only Read/List/Update) ──
     match /bookings/{bookingId} {
-      allow get: if isSignedIn() && isValidId(bookingId) && (
-        existing().ownerUid == request.auth.uid || isAdmin()
-      );
-      allow list: if isSignedIn() && (
-        resource.data.ownerUid == request.auth.uid || isAdmin()
-      );
+      allow get: if isAdmin() && isValidId(bookingId);
+      allow list: if isAdmin();
       allow create: if isValidId(bookingId) &&
         bookingId.size() >= 20 &&
         isValidBooking(incoming()) &&
@@ -436,34 +432,14 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         isKnownTrail(incoming().trailId) &&
         existsAfter(/databases/$(database)/documents/dailyQuotas/$(incoming().trailId + '_' + incoming().date));
-      allow update: if isVerified() &&
+      allow update: if isAdmin() &&
         isValidId(bookingId) &&
         isValidBooking(incoming()) &&
         incoming().id == existing().id &&
         incoming().ownerUid == existing().ownerUid &&
         incoming().bookingCode == existing().bookingCode &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          isAdmin() || (
-            existing().ownerUid == request.auth.uid &&
-            existing().status in ['confirmed', 'approved'] && (
-              (
-                incoming().status == 'cancelled' &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-              ) ||
-              (
-                incoming().status == existing().status &&
-                incoming().trailId == existing().trailId &&
-                incoming().date == existing().date &&
-                incoming().ecoPledgeAccepted == existing().ecoPledgeAccepted &&
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'timeSlot', 'leaderName', 'phone', 'email', 'emergencyContact',
-                  'participantCount', 'participants', 'notes', 'updatedAt'
-                ])
-              )
-            )
-          )
-        );
+        incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(bookingId);
     }
 

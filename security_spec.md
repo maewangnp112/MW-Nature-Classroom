@@ -2,8 +2,8 @@
 
 ## 1. Data Invariants
 1. **Booking Identity**: Verified users must create `/bookings/{bookingId}` with `ownerUid == request.auth.uid`. Guest tourists without Google Sign-In may create bookings using a `guest_` prefixed `ownerUid` and high-entropy `bookingId` (`>= 20` chars) paired with an atomic `dailyQuotas` batch write and known `/trails/{trailId}`. Unverified signed-in emails are denied.
-2. **PII Isolation**: `/bookings/{bookingId}` contains PII (`phone`, `email`, `address`, `licensePlate`, `emergencyContact`, `participants`). Only the signed-in booking owner (`ownerUid == request.auth.uid`) or an authorized park officer (`isAdmin()`) may `get` or `list` bookings. Public capacity checks read `/dailyQuotas/{quotaId}` which contains zero PII.
-3. **State Integrity**: Tourists may only create bookings in `status == 'confirmed'` and may only transition their own booking from `confirmed` or `approved` to `cancelled` (cannot self-approve or self-check-in). Once `cancelled` or `checked_in`, non-admins cannot mutate the booking.
+2. **PII Isolation**: `/bookings/{bookingId}` contains PII (`phone`, `email`, `address`, `licensePlate`, `emergencyContact`, `participants`). Only authorized park officers (`isAdmin()`) may `get` or `list` bookings. Tourists cannot view prior booking history or booking codes; public capacity checks read `/dailyQuotas/{quotaId}` which contains zero PII.
+3. **State Integrity**: Tourists may only create new bookings in `status == 'confirmed'` and cannot read or mutate existing bookings afterwards. Only authorized park officers (`isAdmin()`) may update, approve, check-in, cancel, or delete bookings.
 4. **Admin RBAC**: Only verified `Maewang.np112@gmail.com` or UIDs registered in `/admins/{uid}` may create/edit/delete trails, learning modules, gallery photos, or approve/check-in bookings.
 5. **Temporal Integrity & Path Hardening**: All document IDs match `^[a-zA-Z0-9_\-]+$`, max 128 chars. `createdAt` and `updatedAt` are enforced equal to `request.time`, and `createdAt` and `ownerUid` are immutable after creation.
 
