@@ -136,6 +136,7 @@ export interface NatureHandbookItem {
   order: number;
   title: string;
   detail: string;
+  imageUrl?: string;
   updatedAt?: unknown;
   updatedBy?: string;
 }

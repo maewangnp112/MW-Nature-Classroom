@@ -1261,8 +1261,12 @@ export async function saveHandbookItemOfficer(
   }
   const cleanDetail = clampString(item.detail || '', 2000);
   const safeOrder = Math.min(999, Math.max(0, Math.round(Number(item.order) || 1)));
+  const cleanedImageUrl = item.imageUrl?.trim() || '';
+  if (cleanedImageUrl && cleanedImageUrl.length > 350000) {
+    throw new Error('ขนาดรูปภาพประกอบคู่มือใหญ่เกินกำหนด กรุณาอัปโหลดรูปภาพใหม่');
+  }
 
-  const payload = {
+  const payload: Record<string, unknown> = {
     id,
     category,
     order: safeOrder,
@@ -1271,6 +1275,9 @@ export async function saveHandbookItemOfficer(
     updatedAt: serverTimestamp(),
     updatedBy: officerUid,
   };
+  if (cleanedImageUrl) {
+    payload.imageUrl = cleanedImageUrl;
+  }
 
   try {
     const existingSnap = await getDocs(query(collection(db, 'handbookItems'), limit(1)));
@@ -1295,6 +1302,7 @@ export async function saveHandbookItemOfficer(
       order: safeOrder,
       title: cleanTitle,
       detail: cleanDetail,
+      imageUrl: cleanedImageUrl || undefined,
       updatedBy: officerUid,
     };
   } catch (error) {

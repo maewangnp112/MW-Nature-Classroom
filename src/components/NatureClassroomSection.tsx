@@ -7,14 +7,11 @@ import {
   Calendar,
   CheckCircle2,
   Compass,
-  Droplets,
   ExternalLink,
   HeartPulse,
   Mountain,
   Phone,
   Receipt,
-  Shield,
-  TreePine,
 } from 'lucide-react';
 import {
   DEFAULT_ECOLOGY_ENTRIES,
@@ -48,31 +45,6 @@ interface Props {
 }
 
 type GuideTab = 'prep' | 'firstaid' | 'survival';
-
-function renderHandbookIcon(idx: number, category: NatureHandbookItem['category']) {
-  if (category === 'survival') {
-    const icons = [Compass, Droplets, Shield];
-    const Icon = icons[idx % icons.length];
-    return <Icon className="w-7 h-7 text-[#518E45]" />;
-  }
-  if (category === 'prep') {
-    const icons = [Droplets, Compass, TreePine, Backpack];
-    const Icon = icons[idx % icons.length];
-    const isGold = idx % 2 === 1;
-    return (
-      <span
-        className={`inline-flex items-center justify-center w-12 h-12 rounded-xl shrink-0 ${
-          isGold
-            ? 'bg-[#F1CA30]/25 text-[#20372F]'
-            : 'bg-[#518E45]/15 text-[#518E45]'
-        }`}
-      >
-        <Icon className="w-6 h-6" />
-      </span>
-    );
-  }
-  return <HeartPulse className="w-5 h-5 text-[#518E45]" />;
-}
 
 export const NatureClassroomSection: React.FC<Props> = ({
   modules,
@@ -374,12 +346,20 @@ export const NatureClassroomSection: React.FC<Props> = ({
           {guideTab === 'prep' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-7 grid grid-cols-1 gap-4">
-                {prepItems.map((item, idx) => (
+                {prepItems.map((item) => (
                   <article
                     key={item.id}
-                    className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex items-start gap-4"
+                    className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex flex-col gap-3"
                   >
-                    {renderHandbookIcon(idx, 'prep')}
+                    {item.imageUrl && (
+                      <div className="w-40 sm:w-44 h-24 sm:h-28 rounded-lg overflow-hidden border border-[#518E45]/30 bg-[#F9F6EB]">
+                        <SafeImage
+                          src={item.imageUrl}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
                     <div className="space-y-1">
                       <h3 className="font-display font-semibold text-lg text-[#20372F]">
                         {item.title}
@@ -401,12 +381,23 @@ export const NatureClassroomSection: React.FC<Props> = ({
                 </div>
                 <ul className="space-y-3 text-sm text-[#F9F6EB]">
                   {checklistItems.map((item) => (
-                    <li key={item.id} className="flex items-start gap-2.5">
-                      <CheckCircle2 className="w-4 h-4 text-[#F1CA30] shrink-0 mt-0.5" />
-                      <span>
-                        {item.title}
-                        {item.detail ? ` — ${item.detail}` : ''}
-                      </span>
+                    <li key={item.id} className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                        <CheckCircle2 className="w-4 h-4 text-[#F1CA30] shrink-0 mt-0.5" />
+                        <span>
+                          {item.title}
+                          {item.detail ? ` — ${item.detail}` : ''}
+                        </span>
+                      </div>
+                      {item.imageUrl && (
+                        <div className="w-11 h-11 rounded-md overflow-hidden border border-[#F1CA30]/50 bg-[#162721] shrink-0">
+                          <SafeImage
+                            src={item.imageUrl}
+                            alt={item.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -428,14 +419,25 @@ export const NatureClassroomSection: React.FC<Props> = ({
                 {firstAidItems.map((item) => (
                   <article
                     key={item.id}
-                    className="rounded-xl bg-white p-6 border border-[#518E45]/30 space-y-1.5"
+                    className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex flex-col gap-3"
                   >
-                    <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
-                      {item.detail}
-                    </p>
+                    {item.imageUrl && (
+                      <div className="w-40 sm:w-44 h-24 sm:h-28 rounded-lg overflow-hidden border border-[#518E45]/30 bg-[#F9F6EB]">
+                        <SafeImage
+                          src={item.imageUrl}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="space-y-1.5">
+                      <h3 className="font-display font-semibold text-lg text-[#20372F]">
+                        {item.title}
+                      </h3>
+                      <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
+                        {item.detail}
+                      </p>
+                    </div>
                   </article>
                 ))}
               </div>
@@ -473,18 +475,28 @@ export const NatureClassroomSection: React.FC<Props> = ({
           {/* Panel 3: Forest Survival */}
           {guideTab === 'survival' && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {survivalItems.map((item, idx) => (
+              {survivalItems.map((item) => (
                 <article
                   key={item.id}
-                  className="rounded-xl bg-white p-6 border border-[#518E45]/30 space-y-3"
+                  className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex flex-col gap-3"
                 >
-                  {renderHandbookIcon(idx, 'survival')}
-                  <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
-                    {item.detail}
-                  </p>
+                  {item.imageUrl && (
+                    <div className="w-36 h-24 rounded-lg overflow-hidden border border-[#518E45]/30 bg-[#F9F6EB]">
+                      <SafeImage
+                        src={item.imageUrl}
+                        alt={item.title}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+                  <div className="space-y-1.5">
+                    <h3 className="font-display font-semibold text-lg text-[#20372F]">
+                      {item.title}
+                    </h3>
+                    <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
+                      {item.detail}
+                    </p>
+                  </div>
                 </article>
               ))}
             </div>

@@ -11,6 +11,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Crop,
   Database,
   Download,
   ExternalLink,
@@ -85,11 +86,12 @@ import {
   type Trail,
   type TrailDifficulty,
 } from '../types/park';
-import { compressImageFileToDataUrl } from '../utils/imageUpload';
+import { readImageFileAsDataUrl } from '../utils/imageUpload';
 import { BookingCalendar } from './BookingCalendar';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EditBookingModal } from './EditBookingModal';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { ImageCropperModal } from './ImageCropperModal';
 import { SafeImage } from './SafeImage';
 import { ScheduleManagerPanel } from './ScheduleManagerPanel';
 
@@ -249,6 +251,10 @@ export const StaffPortalSection: React.FC<Props> = ({
   const [editingHandbook, setEditingHandbook] =
     useState<NatureHandbookItem | null>(null);
   const [savingHandbook, setSavingHandbook] = useState(false);
+  const [uploadingHandbookImage, setUploadingHandbookImage] = useState(false);
+  const [handbookImageError, setHandbookImageError] = useState<string | null>(
+    null
+  );
 
   // Booking Rules Editor State
   const [rulesDraft, setRulesDraft] = useState<BookingRulesConfig>(bookingRules);
@@ -264,6 +270,28 @@ export const StaffPortalSection: React.FC<Props> = ({
   const [photoCaption, setPhotoCaption] = useState('');
   const [photoUrlInput, setPhotoUrlInput] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFilePreview, setSelectedFilePreview] = useState<string | null>(
+    null
+  );
+  const [selectedFileSource, setSelectedFileSource] = useState<{
+    src: string;
+    fileName: string;
+  } | null>(null);
+  const [galleryImageError, setGalleryImageError] = useState<string | null>(
+    null
+  );
+
+  // Unified Image Cropper Modal State
+  const [cropperState, setCropperState] = useState<{
+    target: 'trail' | 'module' | 'ecology' | 'handbook' | 'gallery';
+    imageSrc: string;
+    title: string;
+    recommendedPresetId: string;
+    maxWidth: number;
+    maxChars: number;
+    outputMode: 'dataUrl' | 'file';
+    originalFileName?: string;
+  } | null>(null);
 
   const loadBookings = async () => {
     if (!user || !isAdmin) return;
@@ -830,12 +858,14 @@ export const StaffPortalSection: React.FC<Props> = ({
       : handbookCategoryFilter
   ) => {
     const countInCat = handbookItems.filter((h) => h.category === defaultCat).length;
+    setHandbookImageError(null);
     setEditingHandbook({
       id: `hb-${Date.now()}`,
       category: defaultCat,
       order: countInCat + 1,
       title: '',
       detail: '',
+      imageUrl: '',
     });
   };
 
@@ -946,6 +976,8 @@ export const StaffPortalSection: React.FC<Props> = ({
           setPhotoTitle('');
           setPhotoCaption('');
           setSelectedFile(null);
+          setSelectedFilePreview(null);
+          setSelectedFileSource(null);
           await onRefreshAll();
           setFeedback({
             type: 'success',
@@ -1896,18 +1928,40 @@ export const StaffPortalSection: React.FC<Props> = ({
                         </p>
                       </div>
                       {editingTrail.imageUrl && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditingTrail({
-                              ...editingTrail,
-                              imageUrl: '',
-                            })
-                          }
-                          className="text-[11px] text-red-700 hover:underline font-medium"
-                        >
-                          ลบรูปภาพปัจจุบัน
-                        </button>
+                        <div className="flex items-center gap-3">
+                          {editingTrail.imageUrl.startsWith('data:image/') && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCropperState({
+                                  target: 'trail',
+                                  imageSrc: editingTrail.imageUrl!,
+                                  title: 'ครอปและจัดองค์ประกอบรูปภาพปกเส้นทาง',
+                                  recommendedPresetId: '16:10',
+                                  maxWidth: 1080,
+                                  maxChars: 320000,
+                                  outputMode: 'dataUrl',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] text-[#20372F] hover:text-[#518E45] font-semibold"
+                            >
+                              <Crop className="w-3.5 h-3.5" />
+                              <span>ครอป / ปรับภาพ</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingTrail({
+                                ...editingTrail,
+                                imageUrl: '',
+                              })
+                            }
+                            className="text-[11px] text-red-700 hover:underline font-medium"
+                          >
+                            ลบรูปภาพปัจจุบัน
+                          </button>
+                        </div>
                       )}
                     </div>
 
@@ -1925,8 +1979,8 @@ export const StaffPortalSection: React.FC<Props> = ({
                           <ImagePlus className="w-4 h-4" />
                           <span>
                             {uploadingTrailCover
-                              ? 'กำลังประมวลผลรูปภาพ...'
-                              : 'อัปโหลดรูปภาพปกเส้นทาง'}
+                              ? 'กำลังโหลดรูปภาพ...'
+                              : 'อัปโหลดและครอปรูปปกเส้นทาง'}
                           </span>
                           <input
                             type="file"
@@ -1940,19 +1994,22 @@ export const StaffPortalSection: React.FC<Props> = ({
                               setTrailCoverError(null);
                               setUploadingTrailCover(true);
                               try {
-                                const dataUrl = await compressImageFileToDataUrl(
-                                  file,
-                                  1080,
-                                  320000
-                                );
-                                setEditingTrail((prev) =>
-                                  prev ? { ...prev, imageUrl: dataUrl } : prev
-                                );
+                                const rawDataUrl =
+                                  await readImageFileAsDataUrl(file);
+                                setCropperState({
+                                  target: 'trail',
+                                  imageSrc: rawDataUrl,
+                                  title: 'ครอปและจัดองค์ประกอบรูปภาพปกเส้นทาง',
+                                  recommendedPresetId: '16:10',
+                                  maxWidth: 1080,
+                                  maxChars: 320000,
+                                  outputMode: 'dataUrl',
+                                });
                               } catch (err) {
                                 setTrailCoverError(
                                   err instanceof Error
                                     ? err.message
-                                    : 'ไม่สามารถอัปโหลดรูปภาพได้'
+                                    : 'ไม่สามารถอ่านรูปภาพได้'
                                 );
                               } finally {
                                 setUploadingTrailCover(false);
@@ -2284,18 +2341,40 @@ export const StaffPortalSection: React.FC<Props> = ({
                         </p>
                       </div>
                       {editingModule.imageUrl && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditingModule({
-                              ...editingModule,
-                              imageUrl: '',
-                            })
-                          }
-                          className="text-[11px] text-red-700 hover:underline font-medium"
-                        >
-                          ลบรูปภาพปัจจุบัน
-                        </button>
+                        <div className="flex items-center gap-3">
+                          {editingModule.imageUrl.startsWith('data:image/') && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCropperState({
+                                  target: 'module',
+                                  imageSrc: editingModule.imageUrl!,
+                                  title: 'ครอปและจัดองค์ประกอบรูปภาพประกอบบทเรียน',
+                                  recommendedPresetId: '16:10',
+                                  maxWidth: 1080,
+                                  maxChars: 320000,
+                                  outputMode: 'dataUrl',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] text-[#20372F] hover:text-[#518E45] font-semibold"
+                            >
+                              <Crop className="w-3.5 h-3.5" />
+                              <span>ครอป / ปรับภาพ</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingModule({
+                                ...editingModule,
+                                imageUrl: '',
+                              })
+                            }
+                            className="text-[11px] text-red-700 hover:underline font-medium"
+                          >
+                            ลบรูปภาพปัจจุบัน
+                          </button>
+                        </div>
                       )}
                     </div>
 
@@ -2314,8 +2393,8 @@ export const StaffPortalSection: React.FC<Props> = ({
                             <ImagePlus className="w-4 h-4" />
                             <span>
                               {uploadingModuleImage
-                                ? 'กำลังประมวลผลรูปภาพ...'
-                                : 'อัปโหลดรูปภาพประกอบ'}
+                                ? 'กำลังโหลดรูปภาพ...'
+                                : 'อัปโหลดและครอปรูปประกอบ'}
                             </span>
                             <input
                               type="file"
@@ -2329,19 +2408,22 @@ export const StaffPortalSection: React.FC<Props> = ({
                                 setModuleImageError(null);
                                 setUploadingModuleImage(true);
                                 try {
-                                  const dataUrl = await compressImageFileToDataUrl(
-                                    file,
-                                    1080,
-                                    320000
-                                  );
-                                  setEditingModule((prev) =>
-                                    prev ? { ...prev, imageUrl: dataUrl } : prev
-                                  );
+                                  const rawDataUrl =
+                                    await readImageFileAsDataUrl(file);
+                                  setCropperState({
+                                    target: 'module',
+                                    imageSrc: rawDataUrl,
+                                    title: 'ครอปและจัดองค์ประกอบรูปภาพประกอบบทเรียน',
+                                    recommendedPresetId: '16:10',
+                                    maxWidth: 1080,
+                                    maxChars: 320000,
+                                    outputMode: 'dataUrl',
+                                  });
                                 } catch (err) {
                                   setModuleImageError(
                                     err instanceof Error
                                       ? err.message
-                                      : 'ไม่สามารถอัปโหลดรูปภาพได้'
+                                      : 'ไม่สามารถอ่านรูปภาพได้'
                                   );
                                 } finally {
                                   setUploadingModuleImage(false);
@@ -2630,18 +2712,40 @@ export const StaffPortalSection: React.FC<Props> = ({
                         </p>
                       </div>
                       {editingEcology.imageUrl && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditingEcology({
-                              ...editingEcology,
-                              imageUrl: '',
-                            })
-                          }
-                          className="text-[11px] text-red-700 hover:underline font-medium"
-                        >
-                          ลบรูปภาพปัจจุบัน
-                        </button>
+                        <div className="flex items-center gap-3">
+                          {editingEcology.imageUrl.startsWith('data:image/') && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCropperState({
+                                  target: 'ecology',
+                                  imageSrc: editingEcology.imageUrl!,
+                                  title: 'ครอปและจัดองค์ประกอบรูปภาพสิ่งมีชีวิต',
+                                  recommendedPresetId: '16:10',
+                                  maxWidth: 1080,
+                                  maxChars: 320000,
+                                  outputMode: 'dataUrl',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] text-[#20372F] hover:text-[#518E45] font-semibold"
+                            >
+                              <Crop className="w-3.5 h-3.5" />
+                              <span>ครอป / ปรับภาพ</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingEcology({
+                                ...editingEcology,
+                                imageUrl: '',
+                              })
+                            }
+                            className="text-[11px] text-red-700 hover:underline font-medium"
+                          >
+                            ลบรูปภาพปัจจุบัน
+                          </button>
+                        </div>
                       )}
                     </div>
 
@@ -2659,8 +2763,8 @@ export const StaffPortalSection: React.FC<Props> = ({
                           <ImagePlus className="w-4 h-4" />
                           <span>
                             {uploadingEcologyImage
-                              ? 'กำลังประมวลผลรูปภาพ...'
-                              : 'อัปโหลดรูปภาพสิ่งมีชีวิต'}
+                              ? 'กำลังโหลดรูปภาพ...'
+                              : 'อัปโหลดและครอปรูปสิ่งมีชีวิต'}
                           </span>
                           <input
                             type="file"
@@ -2674,19 +2778,22 @@ export const StaffPortalSection: React.FC<Props> = ({
                               setEcologyImageError(null);
                               setUploadingEcologyImage(true);
                               try {
-                                const dataUrl = await compressImageFileToDataUrl(
-                                  file,
-                                  1080,
-                                  320000
-                                );
-                                setEditingEcology((prev) =>
-                                  prev ? { ...prev, imageUrl: dataUrl } : prev
-                                );
+                                const rawDataUrl =
+                                  await readImageFileAsDataUrl(file);
+                                setCropperState({
+                                  target: 'ecology',
+                                  imageSrc: rawDataUrl,
+                                  title: 'ครอปและจัดองค์ประกอบรูปภาพสิ่งมีชีวิต',
+                                  recommendedPresetId: '16:10',
+                                  maxWidth: 1080,
+                                  maxChars: 320000,
+                                  outputMode: 'dataUrl',
+                                });
                               } catch (err) {
                                 setEcologyImageError(
                                   err instanceof Error
                                     ? err.message
-                                    : 'ไม่สามารถอัปโหลดรูปภาพได้'
+                                    : 'ไม่สามารถอ่านรูปภาพได้'
                                 );
                               } finally {
                                 setUploadingEcologyImage(false);
@@ -3209,6 +3316,128 @@ export const StaffPortalSection: React.FC<Props> = ({
                       className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
                     />
                   </div>
+
+                  {/* Optional Small Illustrative Photo Upload */}
+                  <div className="sm:col-span-3 bg-[#F9F6EB] p-4 rounded-xl border border-[#518E45]/35 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <label className="block text-xs font-bold text-[#20372F]">
+                          รูปภาพประกอบขนาดเล็ก (ไม่บังคับ — อัปโหลดจากเครื่องได้เลย)
+                        </label>
+                        <p className="text-[11px] text-[#20372F]/75">
+                          ช่วยให้เห็นภาพอุปกรณ์หรือวิธีการปฏิบัติชัดเจนขึ้น (แสดงขนาดเล็กบนการ์ดคู่มือ)
+                        </p>
+                      </div>
+                      {editingHandbook.imageUrl && (
+                        <div className="flex items-center gap-3">
+                          {editingHandbook.imageUrl.startsWith('data:image/') && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCropperState({
+                                  target: 'handbook',
+                                  imageSrc: editingHandbook.imageUrl!,
+                                  title: 'ครอปและจัดองค์ประกอบรูปประกอบคู่มือ',
+                                  recommendedPresetId: '3:2',
+                                  maxWidth: 720,
+                                  maxChars: 220000,
+                                  outputMode: 'dataUrl',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] text-[#20372F] hover:text-[#518E45] font-semibold"
+                            >
+                              <Crop className="w-3.5 h-3.5" />
+                              <span>ครอป / ปรับภาพ</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingHandbook({
+                                ...editingHandbook,
+                                imageUrl: '',
+                              })
+                            }
+                            className="text-[11px] text-red-700 hover:underline font-medium"
+                          >
+                            ลบรูปภาพปัจจุบัน
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                      {editingHandbook.imageUrl ? (
+                        <div className="w-36 h-24 rounded-lg overflow-hidden border border-[#518E45]/40 bg-white shrink-0">
+                          <SafeImage
+                            src={editingHandbook.imageUrl}
+                            alt={editingHandbook.title || 'ตัวอย่างรูปประกอบคู่มือ'}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-36 h-24 rounded-lg border border-dashed border-[#518E45]/40 bg-white flex flex-col items-center justify-center text-[10px] text-[#20372F]/55 shrink-0">
+                          <ImagePlus className="w-5 h-5 mb-1 text-[#518E45]/60" />
+                          <span>ยังไม่มีรูป</span>
+                        </div>
+                      )}
+
+                      <div className="flex-1 space-y-1.5 w-full">
+                        <label className="inline-flex items-center gap-2 px-4 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-bold rounded-lg hover:bg-[#518E45] hover:text-white transition-colors cursor-pointer">
+                          <ImagePlus className="w-4 h-4" />
+                          <span>
+                            {uploadingHandbookImage
+                              ? 'กำลังโหลดรูปภาพ...'
+                              : editingHandbook.imageUrl
+                              ? 'เปลี่ยนและครอปรูปประกอบ'
+                              : 'อัปโหลดและครอปรูปประกอบ'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={uploadingHandbookImage}
+                            className="sr-only"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              setHandbookImageError(null);
+                              setUploadingHandbookImage(true);
+                              try {
+                                const rawDataUrl =
+                                  await readImageFileAsDataUrl(file);
+                                setCropperState({
+                                  target: 'handbook',
+                                  imageSrc: rawDataUrl,
+                                  title: 'ครอปและจัดองค์ประกอบรูปประกอบคู่มือ',
+                                  recommendedPresetId: '3:2',
+                                  maxWidth: 720,
+                                  maxChars: 220000,
+                                  outputMode: 'dataUrl',
+                                });
+                              } catch (err) {
+                                setHandbookImageError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'ไม่สามารถอ่านรูปภาพได้'
+                                );
+                              } finally {
+                                setUploadingHandbookImage(false);
+                              }
+                            }}
+                          />
+                        </label>
+                        <p className="text-[11px] text-[#20372F]/70">
+                          รองรับไฟล์ JPG, PNG, WebP (ระบบย่อขนาดให้อัตโนมัติ)
+                        </p>
+                        {handbookImageError && (
+                          <p className="text-[11px] text-red-700 font-medium">
+                            {handbookImageError}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="flex justify-end gap-2">
@@ -3221,7 +3450,7 @@ export const StaffPortalSection: React.FC<Props> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={savingHandbook}
+                    disabled={savingHandbook || uploadingHandbookImage}
                     className="px-5 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg disabled:opacity-50"
                   >
                     {savingHandbook ? 'กำลังบันทึก...' : 'บันทึกรายการคู่มือ'}
@@ -3242,23 +3471,37 @@ export const StaffPortalSection: React.FC<Props> = ({
                     key={item.id}
                     className="bg-white border border-[#518E45]/30 rounded-xl p-5 flex flex-col justify-between gap-3"
                   >
-                    <div className="space-y-1.5">
-                      <p className="text-[11px] font-semibold text-[#518E45]">
-                        {HANDBOOK_CATEGORY_LABELS[item.category]} · ลำดับ {item.order}
-                      </p>
-                      <h4 className="font-serif font-semibold text-base text-[#20372F]">
-                        {item.title}
-                      </h4>
-                      {item.detail && (
-                        <p className="text-xs text-stone-600 leading-relaxed whitespace-pre-line">
-                          {item.detail}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-1.5 flex-1 min-w-0">
+                        <p className="text-[11px] font-semibold text-[#518E45]">
+                          {HANDBOOK_CATEGORY_LABELS[item.category]} · ลำดับ {item.order}
                         </p>
+                        <h4 className="font-serif font-semibold text-base text-[#20372F]">
+                          {item.title}
+                        </h4>
+                        {item.detail && (
+                          <p className="text-xs text-stone-600 leading-relaxed whitespace-pre-line">
+                            {item.detail}
+                          </p>
+                        )}
+                      </div>
+                      {item.imageUrl && (
+                        <div className="w-20 h-20 rounded-lg overflow-hidden border border-[#518E45]/30 bg-[#F9F6EB] shrink-0">
+                          <SafeImage
+                            src={item.imageUrl}
+                            alt={item.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
                       )}
                     </div>
                     <div className="flex items-center gap-2 pt-3 border-t border-stone-100">
                       <button
                         type="button"
-                        onClick={() => setEditingHandbook({ ...item })}
+                        onClick={() => {
+                          setHandbookImageError(null);
+                          setEditingHandbook({ ...item });
+                        }}
                         className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-[#F9F6EB] border border-[#518E45]/30 text-[#20372F] text-xs font-medium rounded-lg hover:bg-[#F1CA30]/25"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -3533,16 +3776,108 @@ export const StaffPortalSection: React.FC<Props> = ({
                 />
               </div>
 
-              <div className="p-4 bg-[#F9F6EB] border border-[#518E45]/30 rounded-lg space-y-2">
+              <div className="p-4 bg-[#F9F6EB] border border-[#518E45]/30 rounded-lg space-y-3">
                 <label className="block text-xs font-semibold text-[#20372F]">
-                  วิธีที่ 1: อัปโหลดไฟล์รูปภาพขึ้น Google Drive
+                  วิธีที่ 1: เลือกและครอปไฟล์รูปภาพขึ้น Google Drive
                 </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                  className="block w-full text-xs text-stone-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-[#518E45]/40 file:text-xs file:font-medium file:bg-white file:text-[#20372F]"
-                />
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-bold rounded-lg hover:bg-[#518E45] hover:text-white transition-colors cursor-pointer">
+                  <ImagePlus className="w-4 h-4" />
+                  <span>
+                    {selectedFile ? 'เลือกและครอปภาพใหม่' : 'เลือกรูปภาพเพื่อครอป'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setGalleryImageError(null);
+                      try {
+                        const rawDataUrl = await readImageFileAsDataUrl(file);
+                        setSelectedFileSource({
+                          src: rawDataUrl,
+                          fileName: file.name,
+                        });
+                        setCropperState({
+                          target: 'gallery',
+                          imageSrc: rawDataUrl,
+                          title: 'ครอปและจัดองค์ประกอบรูปภาพคลังภาพ',
+                          recommendedPresetId: '4:3',
+                          maxWidth: 1600,
+                          maxChars: 1500000,
+                          outputMode: 'file',
+                          originalFileName: file.name,
+                        });
+                      } catch (err) {
+                        setGalleryImageError(
+                          err instanceof Error
+                            ? err.message
+                            : 'ไม่สามารถอ่านรูปภาพได้'
+                        );
+                      }
+                    }}
+                  />
+                </label>
+
+                {selectedFilePreview && selectedFile && (
+                  <div className="flex items-center gap-3 pt-1">
+                    <div className="w-28 aspect-[4/3] rounded-lg overflow-hidden border border-[#518E45]/40 bg-white shrink-0">
+                      <img
+                        src={selectedFilePreview}
+                        alt="ตัวอย่างภาพที่ครอปแล้ว"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 space-y-1.5">
+                      <p className="text-[11px] font-semibold text-[#20372F] truncate">
+                        {selectedFile.name}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {selectedFileSource && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCropperState({
+                                target: 'gallery',
+                                imageSrc: selectedFileSource.src,
+                                title: 'ครอปและจัดองค์ประกอบรูปภาพคลังภาพ',
+                                recommendedPresetId: '4:3',
+                                maxWidth: 1600,
+                                maxChars: 1500000,
+                                outputMode: 'file',
+                                originalFileName: selectedFileSource.fileName,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] text-[#20372F] hover:text-[#518E45] font-semibold"
+                          >
+                            <Crop className="w-3.5 h-3.5" />
+                            <span>ครอปภาพใหม่</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedFile(null);
+                            setSelectedFilePreview(null);
+                            setSelectedFileSource(null);
+                          }}
+                          className="text-[11px] text-red-700 hover:underline font-medium"
+                        >
+                          ล้างไฟล์
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {galleryImageError && (
+                  <p className="text-[11px] text-red-700 font-medium">
+                    {galleryImageError}
+                  </p>
+                )}
+
                 {selectedFile && !workspaceToken && (
                   <p className="text-[11px] text-amber-800">
                     กรุณากดปุ่ม "เชื่อมต่อ Google Workspace" ด้านบนก่อนอัปโหลดไฟล์เข้า Drive
@@ -3649,6 +3984,48 @@ export const StaffPortalSection: React.FC<Props> = ({
             loadMonthlyBookings(),
             onRefreshAll(),
           ]);
+        }}
+      />
+
+      <ImageCropperModal
+        isOpen={Boolean(cropperState)}
+        imageSrc={cropperState?.imageSrc || ''}
+        title={cropperState?.title}
+        recommendedPresetId={cropperState?.recommendedPresetId}
+        maxWidth={cropperState?.maxWidth}
+        maxChars={cropperState?.maxChars}
+        outputMode={cropperState?.outputMode}
+        originalFileName={cropperState?.originalFileName}
+        onCancel={() => {
+          if (cropperState?.target === 'gallery' && !selectedFile) {
+            setSelectedFileSource(null);
+          }
+          setCropperState(null);
+        }}
+        onConfirmDataUrl={(croppedDataUrl) => {
+          if (cropperState?.target === 'trail') {
+            setEditingTrail((prev) =>
+              prev ? { ...prev, imageUrl: croppedDataUrl } : prev
+            );
+          } else if (cropperState?.target === 'module') {
+            setEditingModule((prev) =>
+              prev ? { ...prev, imageUrl: croppedDataUrl } : prev
+            );
+          } else if (cropperState?.target === 'ecology') {
+            setEditingEcology((prev) =>
+              prev ? { ...prev, imageUrl: croppedDataUrl } : prev
+            );
+          } else if (cropperState?.target === 'handbook') {
+            setEditingHandbook((prev) =>
+              prev ? { ...prev, imageUrl: croppedDataUrl } : prev
+            );
+          }
+          setCropperState(null);
+        }}
+        onConfirmFile={({ file, previewDataUrl }) => {
+          setSelectedFile(file);
+          setSelectedFilePreview(previewDataUrl);
+          setCropperState(null);
         }}
       />
     </section>
