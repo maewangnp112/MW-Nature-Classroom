@@ -470,23 +470,34 @@ export const BookingSection: React.FC<Props> = ({
                     {walkInTrails.map((wt) => (
                       <div
                         key={wt.id}
-                        className="text-xs bg-white rounded-lg border border-[#518E45]/25 px-3 py-2 flex flex-col gap-0.5"
+                        className="text-xs bg-white rounded-lg border border-[#518E45]/25 p-2.5 flex items-start gap-3"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-[#20372F]">
-                            {wt.name}
-                          </span>
-                          <span className="text-[11px] font-medium text-[#518E45]">
-                            {wt.trailCategory || 'เส้นทางศึกษาธรณีวิทยา'} · {wt.distanceKm} กม.
+                        {wt.imageUrl && (
+                          <div className="w-20 sm:w-24 aspect-[16/10] rounded-md overflow-hidden border border-[#518E45]/25 bg-[#F9F6EB] shrink-0">
+                            <SafeImage
+                              src={wt.imageUrl}
+                              alt={wt.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-[#20372F]">
+                              {wt.name}
+                            </span>
+                            <span className="text-[11px] font-medium text-[#518E45]">
+                              {wt.trailCategory || 'เส้นทางศึกษาธรณีวิทยา'} · {wt.distanceKm} กม.
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-[#20372F]/80">
+                            ห้วงเวลาเปิดให้บริการ:{' '}
+                            {wt.openPeriodText?.trim() ||
+                              (closureSummary
+                                ? `${openHoursText} (ไม่ต้องจองล่วงหน้า) · ปิดฟื้นฟูประจำปี เดือน${closureSummary}`
+                                : `${openHoursText} (ไม่ต้องจองล่วงหน้า)`)}
                           </span>
                         </div>
-                        <span className="text-[11px] text-[#20372F]/80">
-                          ห้วงเวลาเปิดให้บริการ:{' '}
-                          {wt.openPeriodText?.trim() ||
-                            (closureSummary
-                              ? `${openHoursText} (ไม่ต้องจองล่วงหน้า) · ปิดฟื้นฟูประจำปี เดือน${closureSummary}`
-                              : `${openHoursText} (ไม่ต้องจองล่วงหน้า)`)}
-                        </span>
                       </div>
                     ))}
                   </div>

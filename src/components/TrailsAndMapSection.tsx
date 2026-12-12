@@ -6,9 +6,7 @@ import {
   Compass,
   Leaf,
   MapPin,
-  Mountain,
   Route,
-  TreePine,
 } from 'lucide-react';
 import { PARK_OFFICIAL_INFO } from '../data/defaultParkData';
 import {
@@ -232,34 +230,36 @@ export const TrailsAndMapSection: React.FC<Props> = ({
                 เส้นทางศึกษาธรณีวิทยาเข้าชมได้ตามห้วงเวลาเปิดให้บริการโดยไม่ต้องจองล่วงหน้า
               </span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {shortTrails.map((trail, idx) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {shortTrails.map((trail) => {
                 const walkIn = isTrailWalkInNoBooking(trail);
                 const booked = quotaMap[trail.id] || 0;
                 const remaining = Math.max(0, trail.maxDailyQuota - booked);
                 return (
-                  <div
+                  <article
                     id={`trail-${trail.id}`}
                     key={trail.id}
-                    className="rounded-xl bg-white border border-[#518E45]/35 p-5 flex flex-col justify-between gap-4"
+                    className="rounded-xl bg-white border border-[#518E45]/35 overflow-hidden flex flex-col justify-between shadow-xs"
                   >
-                    <div className="flex items-start gap-4">
-                      <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#F9F6EB] border border-[#518E45]/25 text-[#518E45] shrink-0">
-                        {idx % 2 === 0 ? (
-                          <Mountain className="w-6 h-6" />
-                        ) : (
-                          <TreePine className="w-6 h-6" />
-                        )}
-                      </span>
-                      <div className="space-y-1.5 flex-1">
+                    <div>
+                      <div className="relative aspect-[16/10] overflow-hidden bg-[#F9F6EB] border-b border-[#518E45]/20">
+                        <SafeImage
+                          src={trail.imageUrl}
+                          alt={trail.name}
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute top-3 left-3 text-xs font-semibold px-3 py-1 rounded-full bg-[#20372F]/90 text-[#F1CA30] border border-[#F1CA30]/40">
+                          {trail.trailCategory || 'ศึกษาธรรมชาติระยะสั้น'}
+                        </span>
+                      </div>
+
+                      <div className="p-5 space-y-2">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-[#518E45] font-medium">
-                          <span>
-                            {trail.trailCategory || 'ศึกษาธรรมชาติระยะสั้น'}
-                          </span>
-                          <span aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums">
                             {trail.distanceKm} กม. · {trail.durationText}
                           </span>
+                          <span aria-hidden="true">·</span>
+                          <span>ระดับ{trail.difficulty}</span>
                           {!walkIn && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -269,44 +269,47 @@ export const TrailsAndMapSection: React.FC<Props> = ({
                             </>
                           )}
                         </div>
-                        <h4 className="font-display font-semibold text-base text-[#20372F]">
+                        <h4 className="font-display font-semibold text-lg text-[#20372F]">
                           {trail.name}
+                          {trail.englishName ? ` (${trail.englishName})` : ''}
                         </h4>
-                        <p className="text-xs text-[#20372F]/80 leading-relaxed">
+                        <p className="text-xs sm:text-sm text-[#20372F]/80 leading-relaxed">
                           {trail.description}
                         </p>
                       </div>
                     </div>
 
-                    {walkIn ? (
-                      <div className="rounded-lg bg-[#F9F6EB] border border-[#518E45]/25 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#20372F]">
-                        <CalendarClock className="w-4 h-4 text-[#518E45] shrink-0 mt-0.5" />
-                        <div className="space-y-0.5">
-                          <span className="font-semibold text-[#518E45] block">
-                            ไม่ต้องจองล่วงหน้า · ห้วงเวลาที่เปิดให้บริการ
-                          </span>
-                          <span className="text-[#20372F]/90 leading-relaxed block">
-                            {getWalkInPeriodText(trail)}
-                          </span>
-                          {isClosedToday && closureSummary && (
-                            <span className="text-amber-800 font-semibold block pt-0.5">
-                              ขณะนี้อยู่ในช่วงปิดฟื้นฟูทรัพยากรธรรมชาติประจำปี (เดือน{closureSummary})
+                    <div className="px-5 pb-5">
+                      {walkIn ? (
+                        <div className="rounded-lg bg-[#F9F6EB] border border-[#518E45]/25 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#20372F]">
+                          <CalendarClock className="w-4 h-4 text-[#518E45] shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <span className="font-semibold text-[#518E45] block">
+                              ไม่ต้องจองล่วงหน้า · ห้วงเวลาที่เปิดให้บริการ
                             </span>
-                          )}
+                            <span className="text-[#20372F]/90 leading-relaxed block">
+                              {getWalkInPeriodText(trail)}
+                            </span>
+                            {isClosedToday && closureSummary && (
+                              <span className="text-amber-800 font-semibold block pt-0.5">
+                                ขณะนี้อยู่ในช่วงปิดฟื้นฟูทรัพยากรธรรมชาติประจำปี (เดือน{closureSummary})
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ) : (
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => onSelectTrailForBooking(trail.id)}
-                          className="px-4 py-2 rounded-full bg-[#518E45] text-white text-xs font-semibold hover:bg-[#20372F] transition-colors whitespace-nowrap"
-                        >
-                          จองเส้นทาง
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                      ) : (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => onSelectTrailForBooking(trail.id)}
+                            className="px-4 py-2 rounded-full bg-[#518E45] text-white text-xs font-semibold hover:bg-[#20372F] transition-colors whitespace-nowrap"
+                          >
+                            จองเส้นทาง
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </article>
                 );
               })}
             </div>
