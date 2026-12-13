@@ -225,6 +225,19 @@
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
       },
       "required": ["id", "spreadsheetId", "spreadsheetUrl", "lastBackedUpAt", "lastBackedUpBy", "updatedAt", "updatedBy"]
+    },
+    "CatalogState": {
+      "title": "CatalogState",
+      "description": "Tracks officer-managed collections and permanently deleted default item IDs so deleted defaults are never resurrected",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "initializedCollections": { "type": "array" },
+        "deletedDefaultIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["id", "initializedCollections", "deletedDefaultIds", "updatedAt", "updatedBy"]
     }
   },
   "firestore": {
@@ -275,6 +288,10 @@
     "/backupConfig/{configId}": {
       "schema": { "$ref": "#/entities/BackupSheetConfig" },
       "description": "Officer-only persistent Google Sheet backup target tracking"
+    },
+    "/catalogState/{stateId}": {
+      "schema": { "$ref": "#/entities/CatalogState" },
+      "description": "Publicly readable catalog initialization and deleted-default tracking managed by park officers"
     }
   }
 }

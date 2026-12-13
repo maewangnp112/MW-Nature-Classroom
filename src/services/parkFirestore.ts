@@ -303,11 +303,129 @@ export async function saveBookingScheduleOfficer(
   }
 }
 
+export interface CatalogState {
+  id: 'global';
+  initializedCollections: string[];
+  deletedDefaultIds: string[];
+}
+
+const ALL_MANAGED_CATALOG_COLLECTIONS = [
+  'trails',
+  'learningModules',
+  'ecologyEntries',
+  'quizQuestions',
+  'handbookItems',
+  'galleryPhotos',
+] as const;
+
+const KNOWN_DEFAULT_ID_SET = new Set<string>([
+  ...DEFAULT_TRAILS.map((t) => t.id),
+  ...DEFAULT_LEARNING_MODULES.map((m) => m.id),
+  ...DEFAULT_ECOLOGY_ENTRIES.map((e) => e.id),
+  ...DEFAULT_ECO_QUIZ_QUESTIONS.map((q) => q.id),
+  ...DEFAULT_HANDBOOK_ITEMS.map((h) => h.id),
+  ...DEFAULT_GALLERY_PHOTOS.map((g) => g.id),
+]);
+
+function normalizeCatalogState(raw: Partial<CatalogState> | undefined): CatalogState {
+  const initializedCollections = Array.isArray(raw?.initializedCollections)
+    ? Array.from(
+        new Set(
+          raw.initializedCollections
+            .filter((s): s is string => typeof s === 'string')
+            .map((s) => clampString(s, 60))
+            .filter((s) => s.length > 0)
+        )
+      ).slice(0, 20)
+    : [];
+  const deletedDefaultIds = Array.isArray(raw?.deletedDefaultIds)
+    ? Array.from(
+        new Set(
+          raw.deletedDefaultIds
+            .filter((s): s is string => typeof s === 'string')
+            .map((s) => clampString(s, 128))
+            .filter((s) => s.length > 0)
+        )
+      ).slice(0, 200)
+    : [];
+  return {
+    id: 'global',
+    initializedCollections,
+    deletedDefaultIds,
+  };
+}
+
+export async function fetchCatalogState(): Promise<CatalogState> {
+  try {
+    const snap = await getDoc(doc(db, 'catalogState', 'global'));
+    if (!snap.exists()) {
+      return { id: 'global', initializedCollections: [], deletedDefaultIds: [] };
+    }
+    return normalizeCatalogState(snap.data() as Partial<CatalogState>);
+  } catch {
+    return { id: 'global', initializedCollections: [], deletedDefaultIds: [] };
+  }
+}
+
+function buildCatalogStateDoc(
+  current: CatalogState,
+  officerUid: string,
+  updates: {
+    addInitialized?: string[];
+    addDeletedIds?: string[];
+    removeDeletedIds?: string[];
+    replaceDeletedIds?: string[];
+  }
+): Record<string, unknown> {
+  const initSet = new Set(current.initializedCollections);
+  for (const col of updates.addInitialized || []) {
+    const clean = clampString(col, 60);
+    if (clean) initSet.add(clean);
+  }
+
+  const deletedSet = new Set(
+    updates.replaceDeletedIds !== undefined
+      ? updates.replaceDeletedIds
+      : current.deletedDefaultIds
+  );
+  for (const id of updates.addDeletedIds || []) {
+    const clean = clampString(id, 128);
+    if (clean) deletedSet.add(clean);
+  }
+  for (const id of updates.removeDeletedIds || []) {
+    deletedSet.delete(id);
+  }
+
+  return {
+    id: 'global',
+    initializedCollections: Array.from(initSet).slice(0, 20),
+    deletedDefaultIds: Array.from(deletedSet).slice(0, 200),
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+}
+
+async function recordCatalogChange(
+  officerUid: string,
+  updates: {
+    addInitialized?: string[];
+    addDeletedIds?: string[];
+    removeDeletedIds?: string[];
+  }
+): Promise<void> {
+  const current = await fetchCatalogState();
+  const payload = buildCatalogStateDoc(current, officerUid, updates);
+  await setDoc(doc(db, 'catalogState', 'global'), payload);
+}
+
 export async function fetchTrails(): Promise<Trail[]> {
   try {
     const q = query(collection(db, 'trails'), limit(50));
-    const snap = await getDocs(q);
-    if (snap.empty) return DEFAULT_TRAILS;
+    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+    if (snap.empty) {
+      if (state.initializedCollections.includes('trails')) return [];
+      return DEFAULT_TRAILS.filter((t) => !state.deletedDefaultIds.includes(t.id));
+    }
     return snap.docs.map((d) => d.data() as Trail);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'trails');
@@ -317,8 +435,11 @@ export async function fetchTrails(): Promise<Trail[]> {
 export async function fetchLearningModules(): Promise<LearningModule[]> {
   try {
     const q = query(collection(db, 'learningModules'), orderBy('order', 'asc'), limit(50));
-    const snap = await getDocs(q);
-    if (snap.empty) return DEFAULT_LEARNING_MODULES;
+    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+    if (snap.empty) {
+      if (state.initializedCollections.includes('learningModules')) return [];
+      return DEFAULT_LEARNING_MODULES.filter((m) => !state.deletedDefaultIds.includes(m.id));
+    }
     return snap.docs.map((d) => d.data() as LearningModule);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'learningModules');
@@ -328,8 +449,11 @@ export async function fetchLearningModules(): Promise<LearningModule[]> {
 export async function fetchEcologyEntries(): Promise<EcologyEntry[]> {
   try {
     const q = query(collection(db, 'ecologyEntries'), orderBy('order', 'asc'), limit(80));
-    const snap = await getDocs(q);
-    if (snap.empty) return DEFAULT_ECOLOGY_ENTRIES;
+    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+    if (snap.empty) {
+      if (state.initializedCollections.includes('ecologyEntries')) return [];
+      return DEFAULT_ECOLOGY_ENTRIES.filter((e) => !state.deletedDefaultIds.includes(e.id));
+    }
     return snap.docs.map((d) => d.data() as EcologyEntry);
   } catch {
     return DEFAULT_ECOLOGY_ENTRIES;
@@ -339,8 +463,11 @@ export async function fetchEcologyEntries(): Promise<EcologyEntry[]> {
 export async function fetchQuizQuestions(): Promise<QuizQuestion[]> {
   try {
     const q = query(collection(db, 'quizQuestions'), orderBy('order', 'asc'), limit(50));
-    const snap = await getDocs(q);
-    if (snap.empty) return DEFAULT_ECO_QUIZ_QUESTIONS;
+    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+    if (snap.empty) {
+      if (state.initializedCollections.includes('quizQuestions')) return [];
+      return DEFAULT_ECO_QUIZ_QUESTIONS.filter((item) => !state.deletedDefaultIds.includes(item.id));
+    }
     return snap.docs.map((d) => d.data() as QuizQuestion);
   } catch {
     return DEFAULT_ECO_QUIZ_QUESTIONS;
@@ -350,8 +477,11 @@ export async function fetchQuizQuestions(): Promise<QuizQuestion[]> {
 export async function fetchGalleryPhotos(): Promise<GalleryPhoto[]> {
   try {
     const q = query(collection(db, 'galleryPhotos'), limit(80));
-    const snap = await getDocs(q);
-    if (snap.empty) return DEFAULT_GALLERY_PHOTOS;
+    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+    if (snap.empty) {
+      if (state.initializedCollections.includes('galleryPhotos')) return [];
+      return DEFAULT_GALLERY_PHOTOS.filter((g) => !state.deletedDefaultIds.includes(g.id));
+    }
     return snap.docs.map((d) => d.data() as GalleryPhoto);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'galleryPhotos');
@@ -361,8 +491,11 @@ export async function fetchGalleryPhotos(): Promise<GalleryPhoto[]> {
 export async function fetchHandbookItems(): Promise<NatureHandbookItem[]> {
   try {
     const q = query(collection(db, 'handbookItems'), orderBy('order', 'asc'), limit(120));
-    const snap = await getDocs(q);
-    if (snap.empty) return DEFAULT_HANDBOOK_ITEMS;
+    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+    if (snap.empty) {
+      if (state.initializedCollections.includes('handbookItems')) return [];
+      return DEFAULT_HANDBOOK_ITEMS.filter((h) => !state.deletedDefaultIds.includes(h.id));
+    }
     return snap.docs.map((d) => d.data() as NatureHandbookItem);
   } catch {
     return DEFAULT_HANDBOOK_ITEMS;
@@ -1101,22 +1234,28 @@ export async function saveTrailOfficer(trail: Trail, officerUid: string): Promis
   if (trail.endUtm?.trim()) payload.endUtm = clampString(trail.endUtm, 80);
 
   try {
-    const existingSnap = await getDocs(query(collection(db, 'trails'), limit(1)));
-    if (existingSnap.empty) {
-      const batch = writeBatch(db);
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'trails'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const shouldSeedOthers =
+      existingSnap.empty && !state.initializedCollections.includes('trails');
+    const batch = writeBatch(db);
+    if (shouldSeedOthers) {
       for (const def of DEFAULT_TRAILS) {
-        if (def.id === id) continue;
-        batch.set(doc(db, 'trails', def.id), {
-          ...def,
-          updatedAt: serverTimestamp(),
-          updatedBy: officerUid,
-        });
+        if (def.id === id || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(doc(db, 'trails', def.id), buildSanitizedTrailDoc(def, officerUid));
       }
-      batch.set(doc(db, 'trails', id), payload);
-      await batch.commit();
-    } else {
-      await setDoc(doc(db, 'trails', id), payload);
     }
+    batch.set(doc(db, 'trails', id), payload);
+    batch.set(
+      doc(db, 'catalogState', 'global'),
+      buildCatalogStateDoc(state, officerUid, {
+        addInitialized: ['trails'],
+        removeDeletedIds: [id],
+      })
+    );
+    await batch.commit();
     return { ...trail, id };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `trails/${id}`);
@@ -1128,21 +1267,38 @@ export async function deleteTrailOfficer(
   officerUid?: string
 ): Promise<void> {
   try {
-    const existingSnap = await getDocs(query(collection(db, 'trails'), limit(1)));
-    if (existingSnap.empty && officerUid) {
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'trails'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const addDeletedIds = KNOWN_DEFAULT_ID_SET.has(trailId) ? [trailId] : [];
+    if (
+      existingSnap.empty &&
+      !state.initializedCollections.includes('trails') &&
+      officerUid
+    ) {
       const batch = writeBatch(db);
       for (const def of DEFAULT_TRAILS) {
-        if (def.id === trailId) continue;
-        batch.set(doc(db, 'trails', def.id), {
-          ...def,
-          updatedAt: serverTimestamp(),
-          updatedBy: officerUid,
-        });
+        if (def.id === trailId || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(doc(db, 'trails', def.id), buildSanitizedTrailDoc(def, officerUid));
       }
+      batch.set(
+        doc(db, 'catalogState', 'global'),
+        buildCatalogStateDoc(state, officerUid, {
+          addInitialized: ['trails'],
+          addDeletedIds,
+        })
+      );
       await batch.commit();
       return;
     }
     await deleteDoc(doc(db, 'trails', trailId));
+    if (officerUid) {
+      await recordCatalogChange(officerUid, {
+        addInitialized: ['trails'],
+        addDeletedIds,
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `trails/${trailId}`);
   }
@@ -1182,22 +1338,31 @@ export async function saveLearningModuleOfficer(
   if (normalizedYoutube) payload.youtubeUrl = clampString(normalizedYoutube, 300);
 
   try {
-    const existingSnap = await getDocs(query(collection(db, 'learningModules'), limit(1)));
-    if (existingSnap.empty) {
-      const batch = writeBatch(db);
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'learningModules'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const shouldSeedOthers =
+      existingSnap.empty && !state.initializedCollections.includes('learningModules');
+    const batch = writeBatch(db);
+    if (shouldSeedOthers) {
       for (const def of DEFAULT_LEARNING_MODULES) {
-        if (def.id === id) continue;
-        batch.set(doc(db, 'learningModules', def.id), {
-          ...def,
-          updatedAt: serverTimestamp(),
-          updatedBy: officerUid,
-        });
+        if (def.id === id || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'learningModules', def.id),
+          buildSanitizedModuleDoc(def, officerUid)
+        );
       }
-      batch.set(doc(db, 'learningModules', id), payload);
-      await batch.commit();
-    } else {
-      await setDoc(doc(db, 'learningModules', id), payload);
     }
+    batch.set(doc(db, 'learningModules', id), payload);
+    batch.set(
+      doc(db, 'catalogState', 'global'),
+      buildCatalogStateDoc(state, officerUid, {
+        addInitialized: ['learningModules'],
+        removeDeletedIds: [id],
+      })
+    );
+    await batch.commit();
     return {
       ...mod,
       id,
@@ -1209,9 +1374,46 @@ export async function saveLearningModuleOfficer(
   }
 }
 
-export async function deleteLearningModuleOfficer(moduleId: string): Promise<void> {
+export async function deleteLearningModuleOfficer(
+  moduleId: string,
+  officerUid?: string
+): Promise<void> {
   try {
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'learningModules'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const addDeletedIds = KNOWN_DEFAULT_ID_SET.has(moduleId) ? [moduleId] : [];
+    if (
+      existingSnap.empty &&
+      !state.initializedCollections.includes('learningModules') &&
+      officerUid
+    ) {
+      const batch = writeBatch(db);
+      for (const def of DEFAULT_LEARNING_MODULES) {
+        if (def.id === moduleId || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'learningModules', def.id),
+          buildSanitizedModuleDoc(def, officerUid)
+        );
+      }
+      batch.set(
+        doc(db, 'catalogState', 'global'),
+        buildCatalogStateDoc(state, officerUid, {
+          addInitialized: ['learningModules'],
+          addDeletedIds,
+        })
+      );
+      await batch.commit();
+      return;
+    }
     await deleteDoc(doc(db, 'learningModules', moduleId));
+    if (officerUid) {
+      await recordCatalogChange(officerUid, {
+        addInitialized: ['learningModules'],
+        addDeletedIds,
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `learningModules/${moduleId}`);
   }
@@ -1240,22 +1442,31 @@ export async function saveEcologyEntryOfficer(
   }
 
   try {
-    const existingSnap = await getDocs(query(collection(db, 'ecologyEntries'), limit(1)));
-    if (existingSnap.empty) {
-      const batch = writeBatch(db);
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'ecologyEntries'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const shouldSeedOthers =
+      existingSnap.empty && !state.initializedCollections.includes('ecologyEntries');
+    const batch = writeBatch(db);
+    if (shouldSeedOthers) {
       for (const def of DEFAULT_ECOLOGY_ENTRIES) {
-        if (def.id === id) continue;
-        batch.set(doc(db, 'ecologyEntries', def.id), {
-          ...def,
-          updatedAt: serverTimestamp(),
-          updatedBy: officerUid,
-        });
+        if (def.id === id || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'ecologyEntries', def.id),
+          buildSanitizedEcologyDoc(def, officerUid)
+        );
       }
-      batch.set(doc(db, 'ecologyEntries', id), payload);
-      await batch.commit();
-    } else {
-      await setDoc(doc(db, 'ecologyEntries', id), payload);
     }
+    batch.set(doc(db, 'ecologyEntries', id), payload);
+    batch.set(
+      doc(db, 'catalogState', 'global'),
+      buildCatalogStateDoc(state, officerUid, {
+        addInitialized: ['ecologyEntries'],
+        removeDeletedIds: [id],
+      })
+    );
+    await batch.commit();
     return { ...entry, id };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `ecologyEntries/${id}`);
@@ -1267,21 +1478,41 @@ export async function deleteEcologyEntryOfficer(
   officerUid?: string
 ): Promise<void> {
   try {
-    const existingSnap = await getDocs(query(collection(db, 'ecologyEntries'), limit(1)));
-    if (existingSnap.empty && officerUid) {
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'ecologyEntries'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const addDeletedIds = KNOWN_DEFAULT_ID_SET.has(entryId) ? [entryId] : [];
+    if (
+      existingSnap.empty &&
+      !state.initializedCollections.includes('ecologyEntries') &&
+      officerUid
+    ) {
       const batch = writeBatch(db);
       for (const def of DEFAULT_ECOLOGY_ENTRIES) {
-        if (def.id === entryId) continue;
-        batch.set(doc(db, 'ecologyEntries', def.id), {
-          ...def,
-          updatedAt: serverTimestamp(),
-          updatedBy: officerUid,
-        });
+        if (def.id === entryId || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'ecologyEntries', def.id),
+          buildSanitizedEcologyDoc(def, officerUid)
+        );
       }
+      batch.set(
+        doc(db, 'catalogState', 'global'),
+        buildCatalogStateDoc(state, officerUid, {
+          addInitialized: ['ecologyEntries'],
+          addDeletedIds,
+        })
+      );
       await batch.commit();
       return;
     }
     await deleteDoc(doc(db, 'ecologyEntries', entryId));
+    if (officerUid) {
+      await recordCatalogChange(officerUid, {
+        addInitialized: ['ecologyEntries'],
+        addDeletedIds,
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `ecologyEntries/${entryId}`);
   }
@@ -1320,22 +1551,31 @@ export async function saveQuizQuestionOfficer(
   };
 
   try {
-    const existingSnap = await getDocs(query(collection(db, 'quizQuestions'), limit(1)));
-    if (existingSnap.empty) {
-      const batch = writeBatch(db);
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'quizQuestions'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const shouldSeedOthers =
+      existingSnap.empty && !state.initializedCollections.includes('quizQuestions');
+    const batch = writeBatch(db);
+    if (shouldSeedOthers) {
       for (const def of DEFAULT_ECO_QUIZ_QUESTIONS) {
-        if (def.id === id) continue;
-        batch.set(doc(db, 'quizQuestions', def.id), {
-          ...def,
-          updatedAt: serverTimestamp(),
-          updatedBy: officerUid,
-        });
+        if (def.id === id || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'quizQuestions', def.id),
+          buildSanitizedQuizDoc(def, officerUid)
+        );
       }
-      batch.set(doc(db, 'quizQuestions', id), payload);
-      await batch.commit();
-    } else {
-      await setDoc(doc(db, 'quizQuestions', id), payload);
     }
+    batch.set(doc(db, 'quizQuestions', id), payload);
+    batch.set(
+      doc(db, 'catalogState', 'global'),
+      buildCatalogStateDoc(state, officerUid, {
+        addInitialized: ['quizQuestions'],
+        removeDeletedIds: [id],
+      })
+    );
+    await batch.commit();
     return {
       id,
       order: safeOrder,
@@ -1354,21 +1594,41 @@ export async function deleteQuizQuestionOfficer(
   officerUid?: string
 ): Promise<void> {
   try {
-    const existingSnap = await getDocs(query(collection(db, 'quizQuestions'), limit(1)));
-    if (existingSnap.empty && officerUid) {
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'quizQuestions'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const addDeletedIds = KNOWN_DEFAULT_ID_SET.has(questionId) ? [questionId] : [];
+    if (
+      existingSnap.empty &&
+      !state.initializedCollections.includes('quizQuestions') &&
+      officerUid
+    ) {
       const batch = writeBatch(db);
       for (const def of DEFAULT_ECO_QUIZ_QUESTIONS) {
-        if (def.id === questionId) continue;
-        batch.set(doc(db, 'quizQuestions', def.id), {
-          ...def,
-          updatedAt: serverTimestamp(),
-          updatedBy: officerUid,
-        });
+        if (def.id === questionId || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'quizQuestions', def.id),
+          buildSanitizedQuizDoc(def, officerUid)
+        );
       }
+      batch.set(
+        doc(db, 'catalogState', 'global'),
+        buildCatalogStateDoc(state, officerUid, {
+          addInitialized: ['quizQuestions'],
+          addDeletedIds,
+        })
+      );
       await batch.commit();
       return;
     }
     await deleteDoc(doc(db, 'quizQuestions', questionId));
+    if (officerUid) {
+      await recordCatalogChange(officerUid, {
+        addInitialized: ['quizQuestions'],
+        addDeletedIds,
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `quizQuestions/${questionId}`);
   }
@@ -1391,16 +1651,72 @@ export async function addGalleryPhotoOfficer(
   if (photo.driveFileId?.trim()) payload.driveFileId = clampString(photo.driveFileId, 200);
 
   try {
-    await setDoc(doc(db, 'galleryPhotos', id), payload);
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'galleryPhotos'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const shouldSeedOthers =
+      existingSnap.empty && !state.initializedCollections.includes('galleryPhotos');
+    const batch = writeBatch(db);
+    if (shouldSeedOthers) {
+      for (const def of DEFAULT_GALLERY_PHOTOS) {
+        if (state.deletedDefaultIds.includes(def.id)) continue;
+        const defDoc = buildSanitizedGalleryCreateDoc(def, officerUid);
+        if (defDoc) batch.set(doc(db, 'galleryPhotos', def.id), defDoc);
+      }
+    }
+    batch.set(doc(db, 'galleryPhotos', id), payload);
+    batch.set(
+      doc(db, 'catalogState', 'global'),
+      buildCatalogStateDoc(state, officerUid, {
+        addInitialized: ['galleryPhotos'],
+      })
+    );
+    await batch.commit();
     return { ...photo, id, createdBy: officerUid };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `galleryPhotos/${id}`);
   }
 }
 
-export async function deleteGalleryPhotoOfficer(photoId: string): Promise<void> {
+export async function deleteGalleryPhotoOfficer(
+  photoId: string,
+  officerUid?: string
+): Promise<void> {
   try {
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'galleryPhotos'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const addDeletedIds = KNOWN_DEFAULT_ID_SET.has(photoId) ? [photoId] : [];
+    if (
+      existingSnap.empty &&
+      !state.initializedCollections.includes('galleryPhotos') &&
+      officerUid
+    ) {
+      const batch = writeBatch(db);
+      for (const def of DEFAULT_GALLERY_PHOTOS) {
+        if (def.id === photoId || state.deletedDefaultIds.includes(def.id)) continue;
+        const defDoc = buildSanitizedGalleryCreateDoc(def, officerUid);
+        if (defDoc) batch.set(doc(db, 'galleryPhotos', def.id), defDoc);
+      }
+      batch.set(
+        doc(db, 'catalogState', 'global'),
+        buildCatalogStateDoc(state, officerUid, {
+          addInitialized: ['galleryPhotos'],
+          addDeletedIds,
+        })
+      );
+      await batch.commit();
+      return;
+    }
     await deleteDoc(doc(db, 'galleryPhotos', photoId));
+    if (officerUid) {
+      await recordCatalogChange(officerUid, {
+        addInitialized: ['galleryPhotos'],
+        addDeletedIds,
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `galleryPhotos/${photoId}`);
   }
@@ -1454,22 +1770,31 @@ export async function saveHandbookItemOfficer(
   }
 
   try {
-    const existingSnap = await getDocs(query(collection(db, 'handbookItems'), limit(1)));
-    if (existingSnap.empty) {
-      const batch = writeBatch(db);
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'handbookItems'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const shouldSeedOthers =
+      existingSnap.empty && !state.initializedCollections.includes('handbookItems');
+    const batch = writeBatch(db);
+    if (shouldSeedOthers) {
       for (const def of DEFAULT_HANDBOOK_ITEMS) {
-        if (def.id === id) continue;
-        batch.set(doc(db, 'handbookItems', def.id), {
-          ...def,
-          updatedAt: serverTimestamp(),
-          updatedBy: officerUid,
-        });
+        if (def.id === id || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'handbookItems', def.id),
+          buildSanitizedHandbookDoc(def, officerUid)
+        );
       }
-      batch.set(doc(db, 'handbookItems', id), payload);
-      await batch.commit();
-    } else {
-      await setDoc(doc(db, 'handbookItems', id), payload);
     }
+    batch.set(doc(db, 'handbookItems', id), payload);
+    batch.set(
+      doc(db, 'catalogState', 'global'),
+      buildCatalogStateDoc(state, officerUid, {
+        addInitialized: ['handbookItems'],
+        removeDeletedIds: [id],
+      })
+    );
+    await batch.commit();
     return {
       id,
       category,
@@ -1489,21 +1814,41 @@ export async function deleteHandbookItemOfficer(
   officerUid?: string
 ): Promise<void> {
   try {
-    const existingSnap = await getDocs(query(collection(db, 'handbookItems'), limit(1)));
-    if (existingSnap.empty && officerUid) {
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'handbookItems'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const addDeletedIds = KNOWN_DEFAULT_ID_SET.has(itemId) ? [itemId] : [];
+    if (
+      existingSnap.empty &&
+      !state.initializedCollections.includes('handbookItems') &&
+      officerUid
+    ) {
       const batch = writeBatch(db);
       for (const def of DEFAULT_HANDBOOK_ITEMS) {
-        if (def.id === itemId) continue;
-        batch.set(doc(db, 'handbookItems', def.id), {
-          ...def,
-          updatedAt: serverTimestamp(),
-          updatedBy: officerUid,
-        });
+        if (def.id === itemId || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'handbookItems', def.id),
+          buildSanitizedHandbookDoc(def, officerUid)
+        );
       }
+      batch.set(
+        doc(db, 'catalogState', 'global'),
+        buildCatalogStateDoc(state, officerUid, {
+          addInitialized: ['handbookItems'],
+          addDeletedIds,
+        })
+      );
       await batch.commit();
       return;
     }
     await deleteDoc(doc(db, 'handbookItems', itemId));
+    if (officerUid) {
+      await recordCatalogChange(officerUid, {
+        addInitialized: ['handbookItems'],
+        addDeletedIds,
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `handbookItems/${itemId}`);
   }
@@ -1927,9 +2272,13 @@ export interface SeedResult {
   createdCount: number;
   skippedCount: number;
   collectionsSeeded: string[];
+  preservedCollections: string[];
 }
 
-export async function seedDefaultParkDataOfficer(officerUid: string): Promise<SeedResult> {
+export async function seedDefaultParkDataOfficer(
+  officerUid: string,
+  currentData?: Partial<RestoreBackupPayloadInput>
+): Promise<SeedResult> {
   try {
     const [
       trailsSnap,
@@ -1940,6 +2289,7 @@ export async function seedDefaultParkDataOfficer(officerUid: string): Promise<Se
       gallerySnap,
       rulesDoc,
       scheduleDoc,
+      state,
     ] = await Promise.all([
       getDocs(query(collection(db, 'trails'), limit(100))),
       getDocs(query(collection(db, 'learningModules'), limit(100))),
@@ -1949,122 +2299,179 @@ export async function seedDefaultParkDataOfficer(officerUid: string): Promise<Se
       getDocs(query(collection(db, 'galleryPhotos'), limit(200))),
       getDoc(doc(db, 'bookingRules', 'global')),
       getDoc(doc(db, 'bookingSettings', 'global')),
+      fetchCatalogState(),
     ]);
-
-    const existingTrailIds = new Set(trailsSnap.docs.map((d) => d.id));
-    const existingModuleIds = new Set(modulesSnap.docs.map((d) => d.id));
-    const existingEcologyIds = new Set(ecologySnap.docs.map((d) => d.id));
-    const existingQuizIds = new Set(quizSnap.docs.map((d) => d.id));
-    const existingHandbookIds = new Set(handbookSnap.docs.map((d) => d.id));
-    const existingGalleryIds = new Set(gallerySnap.docs.map((d) => d.id));
 
     const ops: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
     const seededSet = new Set<string>();
+    const preservedSet = new Set<string>();
     let skippedCount = 0;
 
-    for (const trail of DEFAULT_TRAILS) {
-      if (existingTrailIds.has(trail.id)) {
-        skippedCount += 1;
-        continue;
+    const deletedSet = new Set(state.deletedDefaultIds);
+
+    // Trails
+    if (state.initializedCollections.includes('trails') || !trailsSnap.empty) {
+      skippedCount += trailsSnap.size;
+      preservedSet.add('เส้นทางเดินป่า');
+    } else {
+      const sourceTrails = (currentData?.trails || DEFAULT_TRAILS).filter(
+        (t) => !deletedSet.has(t.id)
+      );
+      for (const trail of sourceTrails) {
+        const payload = buildSanitizedTrailDoc(trail, officerUid);
+        ops.push({ ref: doc(db, 'trails', String(payload.id)), data: payload });
+        seededSet.add('เส้นทางเดินป่า');
       }
-      ops.push({
-        ref: doc(db, 'trails', trail.id),
-        data: buildSanitizedTrailDoc(trail, officerUid),
-      });
-      seededSet.add('เส้นทางเดินป่า');
     }
 
-    for (const mod of DEFAULT_LEARNING_MODULES) {
-      if (existingModuleIds.has(mod.id)) {
-        skippedCount += 1;
-        continue;
+    // Learning Modules (never resurrect deleted modules!)
+    if (
+      state.initializedCollections.includes('learningModules') ||
+      !modulesSnap.empty
+    ) {
+      skippedCount += modulesSnap.size;
+      preservedSet.add('บทเรียนห้องเรียนรู้');
+    } else {
+      const sourceModules = (
+        currentData?.modules || DEFAULT_LEARNING_MODULES
+      ).filter((m) => !deletedSet.has(m.id));
+      for (const mod of sourceModules) {
+        const payload = buildSanitizedModuleDoc(mod, officerUid);
+        ops.push({
+          ref: doc(db, 'learningModules', String(payload.id)),
+          data: payload,
+        });
+        seededSet.add('บทเรียนห้องเรียนรู้');
       }
-      ops.push({
-        ref: doc(db, 'learningModules', mod.id),
-        data: buildSanitizedModuleDoc(mod, officerUid),
-      });
-      seededSet.add('บทเรียนห้องเรียนรู้');
     }
 
-    for (const eco of DEFAULT_ECOLOGY_ENTRIES) {
-      if (existingEcologyIds.has(eco.id)) {
-        skippedCount += 1;
-        continue;
+    // Ecology Entries
+    if (
+      state.initializedCollections.includes('ecologyEntries') ||
+      !ecologySnap.empty
+    ) {
+      skippedCount += ecologySnap.size;
+      preservedSet.add('สารานุกรมสิ่งมีชีวิต');
+    } else {
+      const sourceEco = (
+        currentData?.ecologyEntries || DEFAULT_ECOLOGY_ENTRIES
+      ).filter((e) => !deletedSet.has(e.id));
+      for (const eco of sourceEco) {
+        const payload = buildSanitizedEcologyDoc(eco, officerUid);
+        ops.push({
+          ref: doc(db, 'ecologyEntries', String(payload.id)),
+          data: payload,
+        });
+        seededSet.add('สารานุกรมสิ่งมีชีวิต');
       }
-      ops.push({
-        ref: doc(db, 'ecologyEntries', eco.id),
-        data: buildSanitizedEcologyDoc(eco, officerUid),
-      });
-      seededSet.add('สารานุกรมสิ่งมีชีวิต');
     }
 
-    for (const quiz of DEFAULT_ECO_QUIZ_QUESTIONS) {
-      if (existingQuizIds.has(quiz.id)) {
-        skippedCount += 1;
-        continue;
+    // Quiz Questions
+    if (state.initializedCollections.includes('quizQuestions') || !quizSnap.empty) {
+      skippedCount += quizSnap.size;
+      preservedSet.add('แบบทดสอบ');
+    } else {
+      const sourceQuiz = (
+        currentData?.quizQuestions || DEFAULT_ECO_QUIZ_QUESTIONS
+      ).filter((q) => !deletedSet.has(q.id));
+      for (const quiz of sourceQuiz) {
+        const payload = buildSanitizedQuizDoc(quiz, officerUid);
+        ops.push({
+          ref: doc(db, 'quizQuestions', String(payload.id)),
+          data: payload,
+        });
+        seededSet.add('แบบทดสอบ');
       }
-      ops.push({
-        ref: doc(db, 'quizQuestions', quiz.id),
-        data: buildSanitizedQuizDoc(quiz, officerUid),
-      });
-      seededSet.add('แบบทดสอบ');
     }
 
-    for (const hb of DEFAULT_HANDBOOK_ITEMS) {
-      if (existingHandbookIds.has(hb.id)) {
-        skippedCount += 1;
-        continue;
+    // Handbook Items
+    if (
+      state.initializedCollections.includes('handbookItems') ||
+      !handbookSnap.empty
+    ) {
+      skippedCount += handbookSnap.size;
+      preservedSet.add('คู่มือห้องเรียนธรรมชาติ');
+    } else {
+      const sourceHandbook = (
+        currentData?.handbookItems || DEFAULT_HANDBOOK_ITEMS
+      ).filter((h) => !deletedSet.has(h.id));
+      for (const hb of sourceHandbook) {
+        const payload = buildSanitizedHandbookDoc(hb, officerUid);
+        ops.push({
+          ref: doc(db, 'handbookItems', String(payload.id)),
+          data: payload,
+        });
+        seededSet.add('คู่มือห้องเรียนธรรมชาติ');
       }
-      ops.push({
-        ref: doc(db, 'handbookItems', hb.id),
-        data: buildSanitizedHandbookDoc(hb, officerUid),
-      });
-      seededSet.add('คู่มือห้องเรียนธรรมชาติ');
     }
 
+    // Booking Rules
     if (!rulesDoc.exists()) {
       ops.push({
         ref: doc(db, 'bookingRules', 'global'),
-        data: buildSanitizedBookingRulesDoc(DEFAULT_BOOKING_RULES_CONFIG, officerUid),
+        data: buildSanitizedBookingRulesDoc(
+          currentData?.bookingRules || DEFAULT_BOOKING_RULES_CONFIG,
+          officerUid
+        ),
       });
       seededSet.add('กฎระเบียบใบจอง');
     } else {
       skippedCount += 1;
+      preservedSet.add('กฎระเบียบใบจอง');
     }
 
+    // Booking Schedule
     if (!scheduleDoc.exists()) {
       ops.push({
         ref: doc(db, 'bookingSettings', 'global'),
-        data: buildSanitizedBookingScheduleDoc(DEFAULT_BOOKING_SCHEDULE, officerUid),
+        data: buildSanitizedBookingScheduleDoc(
+          currentData?.bookingSchedule || DEFAULT_BOOKING_SCHEDULE,
+          officerUid
+        ),
       });
       seededSet.add('ตารางวัน-เวลาจอง');
     } else {
       skippedCount += 1;
+      preservedSet.add('ตารางวัน-เวลาจอง');
     }
 
-    for (const photo of DEFAULT_GALLERY_PHOTOS) {
-      if (existingGalleryIds.has(photo.id)) {
-        skippedCount += 1;
-        continue;
-      }
-      const docPayload = buildSanitizedGalleryCreateDoc(photo, officerUid);
-      if (docPayload) {
-        ops.push({
-          ref: doc(db, 'galleryPhotos', photo.id),
-          data: docPayload,
-        });
-        seededSet.add('คลังภาพกิจกรรม');
+    // Gallery Photos
+    if (state.initializedCollections.includes('galleryPhotos') || !gallerySnap.empty) {
+      skippedCount += gallerySnap.size;
+      preservedSet.add('คลังภาพกิจกรรม');
+    } else {
+      const sourceGallery = (
+        currentData?.galleryPhotos || DEFAULT_GALLERY_PHOTOS
+      ).filter((g) => !deletedSet.has(g.id));
+      for (const photo of sourceGallery) {
+        const docPayload = buildSanitizedGalleryCreateDoc(photo, officerUid);
+        if (docPayload) {
+          ops.push({
+            ref: doc(db, 'galleryPhotos', String(docPayload.id)),
+            data: docPayload,
+          });
+          seededSet.add('คลังภาพกิจกรรม');
+        }
       }
     }
 
-    if (ops.length > 0) {
-      await commitWriteOpsInChunks(ops);
-    }
+    const createdCount = ops.length;
+
+    // Persist catalogState/global so every managed collection stays locked against default resurrection
+    ops.push({
+      ref: doc(db, 'catalogState', 'global'),
+      data: buildCatalogStateDoc(state, officerUid, {
+        addInitialized: [...ALL_MANAGED_CATALOG_COLLECTIONS],
+      }),
+    });
+
+    await commitWriteOpsInChunks(ops);
 
     return {
-      createdCount: ops.length,
+      createdCount,
       skippedCount,
       collectionsSeeded: Array.from(seededSet),
+      preservedCollections: Array.from(preservedSet),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'seed_park_data');
@@ -2096,7 +2503,24 @@ export async function restoreSettingsFromBackupOfficer(
   officerUid: string
 ): Promise<RestoreBackupResult> {
   try {
-    const existingGallerySnap = await getDocs(query(collection(db, 'galleryPhotos'), limit(200)));
+    const [
+      existingTrailsSnap,
+      existingModulesSnap,
+      existingHandbookSnap,
+      existingEcologySnap,
+      existingQuizSnap,
+      existingGallerySnap,
+      state,
+    ] = await Promise.all([
+      getDocs(query(collection(db, 'trails'), limit(100))),
+      getDocs(query(collection(db, 'learningModules'), limit(100))),
+      getDocs(query(collection(db, 'handbookItems'), limit(150))),
+      getDocs(query(collection(db, 'ecologyEntries'), limit(100))),
+      getDocs(query(collection(db, 'quizQuestions'), limit(100))),
+      getDocs(query(collection(db, 'galleryPhotos'), limit(200))),
+      fetchCatalogState(),
+    ]);
+
     const existingGalleryMeta = new Map<string, { createdAt: unknown; createdBy: string }>();
     for (const d of existingGallerySnap.docs) {
       const data = d.data() as { createdAt?: unknown; createdBy?: string };
@@ -2108,62 +2532,93 @@ export async function restoreSettingsFromBackupOfficer(
       }
     }
 
-    const ops: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
+    const writeOps: Array<{
+      type: 'set' | 'delete';
+      ref: ReturnType<typeof doc>;
+      data?: Record<string, unknown>;
+    }> = [];
 
     const trails = (backup.trails || []).slice(0, 80);
+    const restoredTrailIds = new Set<string>();
     for (const trail of trails) {
       const payload = buildSanitizedTrailDoc(trail, officerUid);
-      ops.push({
-        ref: doc(db, 'trails', String(payload.id)),
-        data: payload,
-      });
+      const id = String(payload.id);
+      restoredTrailIds.add(id);
+      writeOps.push({ type: 'set', ref: doc(db, 'trails', id), data: payload });
+    }
+    for (const d of existingTrailsSnap.docs) {
+      if (!restoredTrailIds.has(d.id)) {
+        writeOps.push({ type: 'delete', ref: doc(db, 'trails', d.id) });
+      }
     }
 
     const modules = (backup.modules || []).slice(0, 80);
+    const restoredModuleIds = new Set<string>();
     for (const mod of modules) {
       const payload = buildSanitizedModuleDoc(mod, officerUid);
-      ops.push({
-        ref: doc(db, 'learningModules', String(payload.id)),
-        data: payload,
-      });
+      const id = String(payload.id);
+      restoredModuleIds.add(id);
+      writeOps.push({ type: 'set', ref: doc(db, 'learningModules', id), data: payload });
+    }
+    for (const d of existingModulesSnap.docs) {
+      if (!restoredModuleIds.has(d.id)) {
+        writeOps.push({ type: 'delete', ref: doc(db, 'learningModules', d.id) });
+      }
     }
 
     const handbookItems = (backup.handbookItems || []).slice(0, 120);
+    const restoredHandbookIds = new Set<string>();
     for (const hb of handbookItems) {
       const payload = buildSanitizedHandbookDoc(hb, officerUid);
-      ops.push({
-        ref: doc(db, 'handbookItems', String(payload.id)),
-        data: payload,
-      });
+      const id = String(payload.id);
+      restoredHandbookIds.add(id);
+      writeOps.push({ type: 'set', ref: doc(db, 'handbookItems', id), data: payload });
+    }
+    for (const d of existingHandbookSnap.docs) {
+      if (!restoredHandbookIds.has(d.id)) {
+        writeOps.push({ type: 'delete', ref: doc(db, 'handbookItems', d.id) });
+      }
     }
 
     const ecologyEntries = (backup.ecologyEntries || []).slice(0, 80);
+    const restoredEcologyIds = new Set<string>();
     for (const eco of ecologyEntries) {
       const payload = buildSanitizedEcologyDoc(eco, officerUid);
-      ops.push({
-        ref: doc(db, 'ecologyEntries', String(payload.id)),
-        data: payload,
-      });
+      const id = String(payload.id);
+      restoredEcologyIds.add(id);
+      writeOps.push({ type: 'set', ref: doc(db, 'ecologyEntries', id), data: payload });
+    }
+    for (const d of existingEcologySnap.docs) {
+      if (!restoredEcologyIds.has(d.id)) {
+        writeOps.push({ type: 'delete', ref: doc(db, 'ecologyEntries', d.id) });
+      }
     }
 
     const quizQuestions = (backup.quizQuestions || []).slice(0, 80);
+    const restoredQuizIds = new Set<string>();
     for (const quiz of quizQuestions) {
       const payload = buildSanitizedQuizDoc(quiz, officerUid);
-      ops.push({
-        ref: doc(db, 'quizQuestions', String(payload.id)),
-        data: payload,
-      });
+      const id = String(payload.id);
+      restoredQuizIds.add(id);
+      writeOps.push({ type: 'set', ref: doc(db, 'quizQuestions', id), data: payload });
+    }
+    for (const d of existingQuizSnap.docs) {
+      if (!restoredQuizIds.has(d.id)) {
+        writeOps.push({ type: 'delete', ref: doc(db, 'quizQuestions', d.id) });
+      }
     }
 
     if (backup.bookingRules) {
-      ops.push({
+      writeOps.push({
+        type: 'set',
         ref: doc(db, 'bookingRules', 'global'),
         data: buildSanitizedBookingRulesDoc(backup.bookingRules, officerUid),
       });
     }
 
     if (backup.bookingSchedule) {
-      ops.push({
+      writeOps.push({
+        type: 'set',
         ref: doc(db, 'bookingSettings', 'global'),
         data: buildSanitizedBookingScheduleDoc(backup.bookingSchedule, officerUid),
       });
@@ -2171,10 +2626,12 @@ export async function restoreSettingsFromBackupOfficer(
 
     let galleryCount = 0;
     const galleryPhotos = (backup.galleryPhotos || []).slice(0, 150);
+    const restoredGalleryIds = new Set<string>();
     for (const photo of galleryPhotos) {
       const id = sanitizeId(photo.id || `photo_${Date.now()}`);
       const imageUrl = (photo.imageUrl || '').trim().slice(0, 350000);
       if (!imageUrl) continue;
+      restoredGalleryIds.add(id);
       const existingMeta = existingGalleryMeta.get(id);
       const payload: Record<string, unknown> = {
         id,
@@ -2186,15 +2643,47 @@ export async function restoreSettingsFromBackupOfficer(
       };
       if (photo.caption?.trim()) payload.caption = clampString(photo.caption, 500);
       if (photo.driveFileId?.trim()) payload.driveFileId = clampString(photo.driveFileId, 200);
-      ops.push({
-        ref: doc(db, 'galleryPhotos', id),
-        data: payload,
-      });
+      writeOps.push({ type: 'set', ref: doc(db, 'galleryPhotos', id), data: payload });
       galleryCount += 1;
     }
+    for (const d of existingGallerySnap.docs) {
+      if (!restoredGalleryIds.has(d.id)) {
+        writeOps.push({ type: 'delete', ref: doc(db, 'galleryPhotos', d.id) });
+      }
+    }
 
-    if (ops.length > 0) {
-      await commitWriteOpsInChunks(ops);
+    const restoredIdSet = new Set<string>([
+      ...restoredTrailIds,
+      ...restoredModuleIds,
+      ...restoredHandbookIds,
+      ...restoredEcologyIds,
+      ...restoredQuizIds,
+      ...restoredGalleryIds,
+    ]);
+    const deletedDefaultsInBackup = Array.from(KNOWN_DEFAULT_ID_SET).filter(
+      (defId) => !restoredIdSet.has(defId)
+    );
+
+    writeOps.push({
+      type: 'set',
+      ref: doc(db, 'catalogState', 'global'),
+      data: buildCatalogStateDoc(state, officerUid, {
+        addInitialized: [...ALL_MANAGED_CATALOG_COLLECTIONS],
+        replaceDeletedIds: deletedDefaultsInBackup,
+      }),
+    });
+
+    const CHUNK_SIZE = 300;
+    for (let i = 0; i < writeOps.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      for (const op of writeOps.slice(i, i + CHUNK_SIZE)) {
+        if (op.type === 'delete') {
+          batch.delete(op.ref);
+        } else if (op.data) {
+          batch.set(op.ref, op.data);
+        }
+      }
+      await batch.commit();
     }
 
     return {

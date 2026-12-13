@@ -84,7 +84,9 @@ export const ClassroomLearningPage: React.FC<Props> = ({
   );
   const issuedDateThai = useMemo(() => getThaiDateLong(), []);
 
-  const activeModule = modules[selectedIdx] || modules[0];
+  const safeSelectedIdx =
+    modules.length > 0 ? Math.min(selectedIdx, modules.length - 1) : 0;
+  const activeModule = modules[safeSelectedIdx];
   const activeYoutubeId = activeModule?.youtubeUrl
     ? extractYouTubeVideoId(activeModule.youtubeUrl)
     : null;
@@ -114,8 +116,8 @@ export const ClassroomLearningPage: React.FC<Props> = ({
     setCompletedIds((prev) =>
       prev.includes(activeModule.id) ? prev : [...prev, activeModule.id]
     );
-    if (selectedIdx < modules.length - 1) {
-      setSelectedIdx(selectedIdx + 1);
+    if (safeSelectedIdx < modules.length - 1) {
+      setSelectedIdx(safeSelectedIdx + 1);
       window.scrollTo({ top: 140, behavior: 'smooth' });
     } else {
       document
@@ -224,8 +226,13 @@ export const ClassroomLearningPage: React.FC<Props> = ({
             </div>
 
             <div className="space-y-2.5">
+              {modules.length === 0 && (
+                <div className="p-4 rounded-xl bg-white border border-dashed border-[#518E45]/35 text-xs text-[#20372F]/75 leading-relaxed">
+                  ยังไม่มีบทเรียนในสารบัญขณะนี้ เจ้าหน้าที่กำลังจัดเตรียมและปรับปรุงเนื้อหาบทเรียน
+                </div>
+              )}
               {modules.map((mod, idx) => {
-                const isActive = idx === selectedIdx;
+                const isActive = idx === safeSelectedIdx;
                 const isDone = completedIds.includes(mod.id);
                 return (
                   <button
@@ -307,7 +314,18 @@ export const ClassroomLearningPage: React.FC<Props> = ({
 
           {/* Main Active Lesson Stage */}
           <div className="lg:col-span-8">
-            {activeModule && (
+            {!activeModule ? (
+              <div className="bg-white border border-dashed border-[#518E45]/40 rounded-2xl p-8 sm:p-12 text-center space-y-3 shadow-xs">
+                <BookOpen className="w-10 h-10 text-[#518E45]/70 mx-auto" />
+                <h2 className="font-display text-xl font-bold text-[#20372F]">
+                  ยังไม่มีบทเรียนในขณะนี้
+                </h2>
+                <p className="text-sm text-[#20372F]/75 max-w-md mx-auto leading-relaxed">
+                  เจ้าหน้าที่ห้องเรียนรู้กำลังจัดรูปแบบและปรับปรุงเนื้อหาบทเรียนการท่องเที่ยวเชิงนิเวศน์
+                  กรุณากลับมาตรวจสอบอีกครั้งหรือสอบถามเจ้าหน้าที่อุทยานแห่งชาติแม่วาง
+                </p>
+              </div>
+            ) : (
               <article className="bg-white border border-[#518E45]/35 rounded-2xl overflow-hidden shadow-md">
                 <div className="relative h-56 sm:h-72 bg-[#20372F] overflow-hidden">
                   <SafeImage
@@ -321,7 +339,7 @@ export const ClassroomLearningPage: React.FC<Props> = ({
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F1CA30] text-[#20372F] text-xs font-bold">
                         <BookOpen className="w-3.5 h-3.5" />
                         <span>
-                          บทที่ {String(selectedIdx + 1).padStart(2, '0')} ·{' '}
+                          บทที่ {String(safeSelectedIdx + 1).padStart(2, '0')} ·{' '}
                           {activeModule.category}
                         </span>
                       </span>
@@ -423,8 +441,10 @@ export const ClassroomLearningPage: React.FC<Props> = ({
                   <div className="pt-4 border-t border-[#518E45]/25 flex flex-wrap items-center justify-between gap-3">
                     <button
                       type="button"
-                      disabled={selectedIdx === 0}
-                      onClick={() => setSelectedIdx((prev) => Math.max(0, prev - 1))}
+                      disabled={safeSelectedIdx === 0}
+                      onClick={() =>
+                        setSelectedIdx(Math.max(0, safeSelectedIdx - 1))
+                      }
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F9F6EB] border border-[#518E45]/35 text-[#20372F] text-xs font-semibold hover:border-[#20372F] disabled:opacity-40"
                     >
                       <ArrowLeft className="w-4 h-4" />
@@ -438,7 +458,7 @@ export const ClassroomLearningPage: React.FC<Props> = ({
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       <span>
-                        {selectedIdx < modules.length - 1
+                        {safeSelectedIdx < modules.length - 1
                           ? 'เรียนจบบทนี้ & ไปบทถัดไป'
                           : 'เรียนจบบทสุดท้าย & ไปรับใบ Certificate'}
                       </span>
@@ -543,7 +563,9 @@ export const ClassroomLearningPage: React.FC<Props> = ({
                       รับเกียรติบัตร “ฅนเดินป่า อุทยานแห่งชาติแม่วาง”
                     </h3>
                     <p className="text-sm text-[#F9F6EB]/90 leading-relaxed">
-                      {!allModulesDone
+                      {modules.length === 0
+                        ? 'ขณะนี้ยังไม่มีบทเรียนเปิดให้ศึกษา กรุณารอเจ้าหน้าที่เพิ่มบทเรียนใหม่เพื่อปลดล็อกใบ Certificate'
+                        : !allModulesDone
                         ? `กรุณากดบันทึกเรียนจบบทเรียนให้ครบทั้ง ${modules.length} บท (เหลืออีก ${
                             modules.length - completedCount
                           } บท)`
@@ -551,7 +573,7 @@ export const ClassroomLearningPage: React.FC<Props> = ({
                     </p>
                   </div>
                 </div>
-                {!allModulesDone && (
+                {modules.length > 0 && !allModulesDone && (
                   <button
                     type="button"
                     onClick={() => {

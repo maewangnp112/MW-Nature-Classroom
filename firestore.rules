@@ -346,6 +346,32 @@ service cloud.firestore {
         data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
     }
 
+    function isValidCatalogState(data) {
+      return data.keys().hasAll([
+          'id', 'initializedCollections', 'deletedDefaultIds', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'initializedCollections', 'deletedDefaultIds', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.initializedCollections is list &&
+        data.initializedCollections.size() <= 20 &&
+        (data.initializedCollections.size() == 0 || (
+          data.initializedCollections[0] is string &&
+          data.initializedCollections[0].size() >= 1 &&
+          data.initializedCollections[0].size() <= 60
+        )) &&
+        data.deletedDefaultIds is list &&
+        data.deletedDefaultIds.size() <= 200 &&
+        (data.deletedDefaultIds.size() == 0 || (
+          data.deletedDefaultIds[0] is string &&
+          data.deletedDefaultIds[0].size() >= 1 &&
+          data.deletedDefaultIds[0].size() <= 128
+        )) &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
     // ─── Trails Collection ────────────────────────────────────────────────────
     match /trails/{trailId} {
       allow get: if isValidId(trailId);
@@ -580,6 +606,25 @@ service cloud.firestore {
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // ─── Catalog Initialization & Permanent Deletion Tracking ─────────────────
+    match /catalogState/{stateId} {
+      allow get: if isValidId(stateId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(stateId) &&
+        isValidCatalogState(incoming()) &&
+        incoming().id == stateId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(stateId) &&
+        isValidCatalogState(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(stateId);
     }
   }
 }

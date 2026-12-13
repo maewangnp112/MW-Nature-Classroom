@@ -855,9 +855,11 @@ export const StaffPortalSection: React.FC<Props> = ({
 
   // ─── Module Editor Handlers ─────────────────────────────────────────────────
   const openNewModule = () => {
+    const nextOrder =
+      modules.reduce((max, item) => Math.max(max, item.order || 0), 0) + 1;
     setEditingModule({
       id: `mod-${Date.now()}`,
-      order: modules.length + 1,
+      order: nextOrder,
       category: 'หลักสูตรฅนเดินป่า',
       title: '',
       subtitle: '',
@@ -1205,15 +1207,28 @@ export const StaffPortalSection: React.FC<Props> = ({
     if (!user || seedingData) return;
     setSeedingData(true);
     try {
-      const result = await seedDefaultParkDataOfficer(user.uid);
+      const result = await seedDefaultParkDataOfficer(user.uid, {
+        trails,
+        modules,
+        handbookItems,
+        bookingRules,
+        quizQuestions,
+        bookingSchedule,
+        ecologyEntries,
+        galleryPhotos: gallery,
+      });
       await onRefreshAll();
       await loadCollectionStats();
+      const preservedText =
+        result.preservedCollections.length > 0
+          ? ` และคงข้อมูลปัจจุบันที่บันทึกไว้รวมถึงรายการที่ลบถาวรแล้ว (${result.preservedCollections.join(', ')})`
+          : '';
       setFeedback({
         type: 'success',
         text:
           result.createdCount > 0
-            ? `บันทึกข้อมูลเริ่มต้นที่ยังไม่มีในฐานข้อมูลเพิ่มเติม ${result.createdCount} รายการ (${result.collectionsSeeded.join(', ')}) เรียบร้อยแล้ว และคงข้อมูลที่เจ้าหน้าที่แก้ไขไว้เดิม ${result.skippedCount} รายการ`
-            : `ข้อมูลเริ่มต้นทั้งหมด (${result.skippedCount} รายการ) มีอยู่ในฐานข้อมูล Firestore ครบถ้วนแล้ว ไม่มีการเขียนทับข้อมูลที่เจ้าหน้าที่ตั้งค่าไว้`,
+            ? `ซิงค์ข้อมูลปัจจุบันในหมวดที่ยังไม่มีลงฐานข้อมูลเรียบร้อย ${result.createdCount} รายการ (${result.collectionsSeeded.join(', ')})${preservedText}`
+            : `ซิงค์สถานะฐานข้อมูลเรียบร้อยแล้ว: คงข้อมูลปัจจุบันทั้งหมด (${result.skippedCount} รายการ) โดยไม่นำรายการที่เคยลบถาวรกลับมา`,
       });
     } catch (err) {
       setFeedback({
@@ -1279,7 +1294,7 @@ export const StaffPortalSection: React.FC<Props> = ({
               <span>
                 {seedingData
                   ? 'กำลังซิงค์ข้อมูลลงฐานข้อมูล...'
-                  : 'ซิงค์ข้อมูลเริ่มต้นลงฐานข้อมูล'}
+                  : 'ซิงค์ข้อมูลปัจจุบันลงฐานข้อมูล'}
               </span>
             </button>
             {onSignOut && (
@@ -2745,13 +2760,21 @@ export const StaffPortalSection: React.FC<Props> = ({
                       type="button"
                       onClick={() =>
                         setConfirmState({
-                          title: 'ยืนยันการลบบทเรียน',
-                          description: `ต้องการลบบทเรียน "${m.title}" ใช่หรือไม่?`,
-                          confirmLabel: 'ลบบทเรียน',
+                          title: 'ยืนยันการลบบทเรียนถาวร',
+                          description: `ต้องการลบบทเรียน "${m.title}" ออกจากฐานข้อมูลอย่างถาวรใช่หรือไม่? บทเรียนที่ลบแล้วจะไม่ถูกนำกลับมาเมื่อซิงค์ข้อมูล`,
+                          confirmLabel: 'ลบบทเรียนถาวร',
                           isDanger: true,
                           action: async () => {
-                            await deleteLearningModuleOfficer(m.id);
+                            await deleteLearningModuleOfficer(m.id, user.uid);
+                            if (editingModule?.id === m.id) {
+                              setEditingModule(null);
+                            }
                             await onRefreshAll();
+                            await loadCollectionStats();
+                            setFeedback({
+                              type: 'success',
+                              text: `ลบบทเรียน "${m.title}" ออกจากระบบถาวรเรียบร้อยแล้ว`,
+                            });
                           },
                         })
                       }
@@ -2763,6 +2786,16 @@ export const StaffPortalSection: React.FC<Props> = ({
                   </div>
                 </div>
               ))}
+              {modules.length === 0 && (
+                <div className="bg-white border border-dashed border-[#518E45]/45 rounded-xl p-8 text-center space-y-2">
+                  <p className="font-serif font-semibold text-base text-[#20372F]">
+                    ยังไม่มีบทเรียนในห้องเรียนรู้การท่องเที่ยวเชิงนิเวศน์
+                  </p>
+                  <p className="text-xs text-[#20372F]/70">
+                    บทเรียนที่ลบแล้วจะไม่กลับมาอัตโนมัติ คุณสามารถกด &ldquo;เพิ่มบทเรียนใหม่&rdquo; เพื่อจัดโครงสร้างบทเรียนตามต้องการได้ทันที
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -4126,8 +4159,9 @@ export const StaffPortalSection: React.FC<Props> = ({
                           confirmLabel: 'ลบรูปภาพ',
                           isDanger: true,
                           action: async () => {
-                            await deleteGalleryPhotoOfficer(item.id);
+                            await deleteGalleryPhotoOfficer(item.id, user.uid);
                             await onRefreshAll();
+                            await loadCollectionStats();
                           },
                         })
                       }
@@ -4152,10 +4186,10 @@ export const StaffPortalSection: React.FC<Props> = ({
                 <div className="space-y-1">
                   <h3 className="font-serif font-bold text-lg text-[#20372F] flex items-center gap-2">
                     <Database className="w-5 h-5 text-[#518E45]" />
-                    <span>สถานะการจัดเก็บข้อมูลในฐานข้อมูลหลัก (Firestore) &amp; ซิงค์ข้อมูลเริ่มต้น</span>
+                    <span>สถานะการจัดเก็บข้อมูลในฐานข้อมูลหลัก (Firestore) &amp; ซิงค์ข้อมูลปัจจุบัน</span>
                   </h3>
                   <p className="text-xs text-[#20372F]/75 leading-relaxed">
-                    ตรวจสอบจำนวนข้อมูลที่บันทึกจริงอยู่ในฐานข้อมูล และเพิ่มข้อมูลเริ่มต้นเฉพาะส่วนที่ยังไม่มีโดยไม่เขียนทับการตั้งค่าที่เจ้าหน้าที่แก้ไขไว้
+                    ตรวจสอบจำนวนข้อมูลที่บันทึกจริงอยู่ในฐานข้อมูล และซิงค์ข้อมูลปัจจุบันลงฐานข้อมูลเฉพาะหมวดที่ยังไม่มี โดยคงรายการที่แก้ไขและไม่นำรายการที่เคยลบถาวรกลับมา
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -4177,8 +4211,8 @@ export const StaffPortalSection: React.FC<Props> = ({
                     <Database className="w-3.5 h-3.5" />
                     <span>
                       {seedingData
-                        ? 'กำลังซิงค์ข้อมูลเริ่มต้น...'
-                        : 'ซิงค์ข้อมูลเริ่มต้นที่ขาดลงฐานข้อมูล'}
+                        ? 'กำลังซิงค์ข้อมูลลงฐานข้อมูล...'
+                        : 'ซิงค์ข้อมูลปัจจุบันลงฐานข้อมูล'}
                     </span>
                   </button>
                 </div>
