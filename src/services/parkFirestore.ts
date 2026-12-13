@@ -53,6 +53,7 @@ import {
   type Participant,
   type QuizQuestion,
   type Trail,
+  type TrailDifficulty,
 } from '../types/park';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
@@ -1572,58 +1573,639 @@ export async function saveBackupSheetConfigOfficer(
   }
 }
 
-export async function seedDefaultParkDataOfficer(officerUid: string): Promise<void> {
+export function formatFirestoreErrorMessage(error: unknown): string {
+  const rawMessage = error instanceof Error ? error.message : String(error || '');
+  let parsedError = rawMessage;
+  let parsedPath = '';
+
   try {
+    const parsed = JSON.parse(rawMessage) as { error?: string; path?: string };
+    if (parsed && typeof parsed.error === 'string') {
+      parsedError = parsed.error;
+      parsedPath = typeof parsed.path === 'string' ? parsed.path : '';
+    }
+  } catch {
+    // Plain error message
+  }
+
+  const lower = parsedError.toLowerCase();
+  if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied')) {
+    return parsedPath
+      ? `ไม่มีสิทธิ์เข้าถึงหรือแก้ไขข้อมูล (${parsedPath}) กรุณาตรวจสอบว่าได้เข้าสู่ระบบด้วยอีเมลเจ้าหน้าที่ที่ได้รับอนุญาตแล้ว`
+      : 'ไม่มีสิทธิ์เข้าถึงหรือแก้ไขข้อมูลในฐานข้อมูล กรุณาเข้าสู่ระบบด้วยบัญชีเจ้าหน้าที่ที่ได้รับอนุญาต';
+  }
+  if (lower.includes('the client is offline') || lower.includes('unavailable')) {
+    return 'ไม่สามารถเชื่อมต่อฐานข้อมูล Firestore ได้ชั่วคราว กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง';
+  }
+  if (lower.includes('invalid-argument') || lower.includes('exceeds the maximum')) {
+    return 'ข้อมูลบางรายการมีขนาดใหญ่เกินกำหนดหรือรูปแบบไม่ถูกต้อง กรุณาลดขนาดรูปภาพแล้วลองใหม่';
+  }
+  return parsedError || 'เกิดข้อผิดพลาดในการติดต่อฐานข้อมูล Firestore';
+}
+
+function buildSanitizedTrailDoc(
+  trail: Trail,
+  officerUid: string
+): Record<string, unknown> {
+  const id = sanitizeId(trail.id || trail.name || `trail-${Date.now()}`);
+  const difficulty: TrailDifficulty =
+    trail.difficulty === 'ง่าย' || trail.difficulty === 'ท้าทาย'
+      ? trail.difficulty
+      : 'ปานกลาง';
+  const payload: Record<string, unknown> = {
+    id,
+    name: clampString(trail.name || id, 180) || id,
+    description: clampString(trail.description || '-', 2000) || '-',
+    distanceKm: Math.min(200, Math.max(0, Number(trail.distanceKm) || 0)),
+    durationText: clampString(trail.durationText || '-', 80) || '-',
+    difficulty,
+    maxDailyQuota: Math.min(500, Math.max(1, Math.round(Number(trail.maxDailyQuota) || 20))),
+    requiresBooking: trail.requiresBooking !== false,
+    isActive: trail.isActive !== false,
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+  if (trail.englishName?.trim()) payload.englishName = clampString(trail.englishName, 180);
+  if (typeof trail.elevationM === 'number' && Number.isFinite(trail.elevationM)) {
+    payload.elevationM = Math.min(4000, Math.max(0, trail.elevationM));
+  }
+  if (Array.isArray(trail.highlights) && trail.highlights.length > 0) {
+    const cleanHighlights = trail.highlights
+      .map((h) => clampString(String(h || ''), 200))
+      .filter((h) => h.length > 0)
+      .slice(0, 10);
+    if (cleanHighlights.length > 0) payload.highlights = cleanHighlights;
+  }
+  if (trail.imageUrl?.trim()) {
+    const url = trail.imageUrl.trim();
+    if (url.length <= 350000) payload.imageUrl = url;
+  }
+  if (typeof trail.lat === 'number' && typeof trail.lng === 'number' && Number.isFinite(trail.lat) && Number.isFinite(trail.lng)) {
+    payload.lat = Math.min(90, Math.max(-90, trail.lat));
+    payload.lng = Math.min(180, Math.max(-180, trail.lng));
+  }
+  if (trail.placeId?.trim()) payload.placeId = clampString(trail.placeId, 200);
+  if (trail.placeAddress?.trim()) payload.placeAddress = clampString(trail.placeAddress, 300);
+  if (trail.trailCategory?.trim()) payload.trailCategory = clampString(trail.trailCategory, 80);
+  if (trail.openPeriodText?.trim()) payload.openPeriodText = clampString(trail.openPeriodText, 300);
+  if (trail.startPointLabel?.trim()) payload.startPointLabel = clampString(trail.startPointLabel, 120);
+  if (trail.endPointLabel?.trim()) payload.endPointLabel = clampString(trail.endPointLabel, 120);
+  if (trail.startUtm?.trim()) payload.startUtm = clampString(trail.startUtm, 80);
+  if (trail.endUtm?.trim()) payload.endUtm = clampString(trail.endUtm, 80);
+  return payload;
+}
+
+function buildSanitizedModuleDoc(
+  mod: LearningModule,
+  officerUid: string
+): Record<string, unknown> {
+  const id = sanitizeId(mod.id || `module-${Date.now()}`);
+  const payload: Record<string, unknown> = {
+    id,
+    order: Math.min(999, Math.max(0, Math.round(Number(mod.order) || 1))),
+    category: clampString(mod.category || 'ทั่วไป', 100) || 'ทั่วไป',
+    title: clampString(mod.title || id, 200) || id,
+    content: clampString(mod.content || '-', 4000) || '-',
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+  if (mod.subtitle?.trim()) payload.subtitle = clampString(mod.subtitle, 300);
+  if (Array.isArray(mod.keyTakeaways) && mod.keyTakeaways.length > 0) {
+    const cleanTakeaways = mod.keyTakeaways
+      .map((k) => clampString(String(k || ''), 300))
+      .filter((k) => k.length > 0)
+      .slice(0, 10);
+    if (cleanTakeaways.length > 0) payload.keyTakeaways = cleanTakeaways;
+  }
+  if (mod.imageUrl?.trim()) {
+    const url = mod.imageUrl.trim();
+    if (url.length <= 350000) payload.imageUrl = url;
+  }
+  if (mod.youtubeUrl?.trim()) {
+    const normalized = normalizeYouTubeWatchUrl(mod.youtubeUrl.trim());
+    if (normalized) payload.youtubeUrl = clampString(normalized, 300);
+  }
+  return payload;
+}
+
+function buildSanitizedEcologyDoc(
+  entry: EcologyEntry,
+  officerUid: string
+): Record<string, unknown> {
+  const id = sanitizeId(entry.id || `eco-${Date.now()}`);
+  const payload: Record<string, unknown> = {
+    id,
+    order: Math.min(999, Math.max(0, Math.round(Number(entry.order) || 1))),
+    name: clampString(entry.name || id, 180) || id,
+    role: clampString(entry.role || '-', 180) || '-',
+    description: clampString(entry.description || '-', 2000) || '-',
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+  if (entry.imageUrl?.trim()) {
+    const url = entry.imageUrl.trim();
+    if (url.length <= 350000) payload.imageUrl = url;
+  }
+  return payload;
+}
+
+function buildSanitizedQuizDoc(
+  qItem: QuizQuestion,
+  officerUid: string
+): Record<string, unknown> {
+  const id = sanitizeId(qItem.id || `quiz-${Date.now()}`);
+  const cleanOptions = (Array.isArray(qItem.options) ? qItem.options : [])
+    .map((o) => clampString(String(o || ''), 300))
+    .filter((o) => o.length > 0)
+    .slice(0, 6);
+  while (cleanOptions.length < 2) {
+    cleanOptions.push(`ตัวเลือกที่ ${cleanOptions.length + 1}`);
+  }
+  const safeCorrectIndex = Math.min(
+    cleanOptions.length - 1,
+    Math.max(0, Math.round(Number(qItem.correctIndex) || 0))
+  );
+  return {
+    id,
+    order: Math.min(999, Math.max(0, Math.round(Number(qItem.order) || 1))),
+    question: clampString(qItem.question || 'คำถามแบบทดสอบ', 500) || 'คำถามแบบทดสอบ',
+    options: cleanOptions,
+    correctIndex: safeCorrectIndex,
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+}
+
+function buildSanitizedHandbookDoc(
+  item: NatureHandbookItem,
+  officerUid: string
+): Record<string, unknown> {
+  const id = sanitizeId(item.id || `hb-${Date.now()}`);
+  const allowedCategories: NatureHandbookCategory[] = [
+    'prep',
+    'firstaid',
+    'survival',
+    'checklist',
+  ];
+  const category = allowedCategories.includes(item.category) ? item.category : 'prep';
+  const payload: Record<string, unknown> = {
+    id,
+    category,
+    order: Math.min(999, Math.max(0, Math.round(Number(item.order) || 1))),
+    title: clampString(item.title || id, 200) || id,
+    detail: clampString(item.detail || '', 2000),
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+  if (item.imageUrl?.trim()) {
+    const url = item.imageUrl.trim();
+    if (url.length <= 350000) payload.imageUrl = url;
+  }
+  return payload;
+}
+
+function buildSanitizedBookingRulesDoc(
+  rulesConfig: Omit<BookingRulesConfig, 'id' | 'updatedAt' | 'updatedBy'>,
+  officerUid: string
+): Record<string, unknown> {
+  const headerTitle =
+    clampString(rulesConfig.headerTitle || '', 200) ||
+    DEFAULT_BOOKING_RULES_CONFIG.headerTitle;
+  const rules = (Array.isArray(rulesConfig.rules) ? rulesConfig.rules : [])
+    .map((r) => ({
+      title: clampString(String(r?.title || ''), 200),
+      detail: clampString(String(r?.detail || ''), 1000),
+    }))
+    .filter((r) => r.title.length > 0)
+    .slice(0, 30);
+  return {
+    id: 'global',
+    headerTitle,
+    rules,
+    feeFooterNote: clampString(rulesConfig.feeFooterNote || '', 400),
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+}
+
+function buildSanitizedBookingScheduleDoc(
+  schedule: Omit<BookingSchedule, 'id' | 'updatedAt' | 'updatedBy'>,
+  officerUid: string
+): Record<string, unknown> {
+  const cleanOpen = Array.from(
+    new Set((Array.isArray(schedule.openDates) ? schedule.openDates : []).filter((d) => DATE_PATTERN.test(d)))
+  )
+    .sort()
+    .slice(0, 400);
+  const cleanClosed = Array.from(
+    new Set((Array.isArray(schedule.closedDates) ? schedule.closedDates : []).filter((d) => DATE_PATTERN.test(d)))
+  )
+    .sort()
+    .slice(0, 400);
+  const cleanTimeSlots = sanitizeTimeSlotsList(schedule.timeSlots);
+  const cleanTimeSlotQuotas = sanitizeTimeSlotQuotasMap(
+    schedule.timeSlotQuotas,
+    cleanTimeSlots,
+    true
+  );
+  return {
+    id: 'global',
+    mode: schedule.mode === 'only_open_dates' ? 'only_open_dates' : 'open_except_closed',
+    openDates: cleanOpen,
+    closedDates: cleanClosed,
+    minDate: schedule.minDate && DATE_PATTERN.test(schedule.minDate) ? schedule.minDate : '',
+    maxDate: schedule.maxDate && DATE_PATTERN.test(schedule.maxDate) ? schedule.maxDate : '',
+    note: schedule.note ? clampString(schedule.note, 400) : '',
+    timeSlots: cleanTimeSlots,
+    timeSlotQuotas: cleanTimeSlotQuotas,
+    parkOpenHoursText:
+      clampString(schedule.parkOpenHoursText || '', 200) ||
+      DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText ||
+      'เปิดบริการทุกวัน 08:00 – 16:30 น.',
+    annualClosureEnabled: schedule.annualClosureEnabled !== false,
+    annualClosureMonths: Array.isArray(schedule.annualClosureMonths)
+      ? sanitizeClosureMonthsList(schedule.annualClosureMonths)
+      : [3, 4],
+    annualClosureNote:
+      schedule.annualClosureNote !== undefined
+        ? clampString(schedule.annualClosureNote, 300)
+        : '',
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+}
+
+function buildSanitizedGalleryCreateDoc(
+  photo: GalleryPhoto,
+  officerUid: string
+): Record<string, unknown> | null {
+  const id = sanitizeId(photo.id || `photo_${Date.now()}`);
+  const imageUrl = (photo.imageUrl || '').trim().slice(0, 350000);
+  if (!imageUrl) return null;
+  const payload: Record<string, unknown> = {
+    id,
+    title: clampString(photo.title || id, 200) || id,
+    category: clampString(photo.category || 'เส้นทางเดินป่า', 80) || 'เส้นทางเดินป่า',
+    imageUrl,
+    createdAt: serverTimestamp(),
+    createdBy: officerUid,
+  };
+  if (photo.caption?.trim()) payload.caption = clampString(photo.caption, 500);
+  if (photo.driveFileId?.trim()) payload.driveFileId = clampString(photo.driveFileId, 200);
+  return payload;
+}
+
+async function commitWriteOpsInChunks(
+  ops: Array<{
+    ref: ReturnType<typeof doc>;
+    data: Record<string, unknown>;
+  }>
+): Promise<void> {
+  const CHUNK_SIZE = 300;
+  for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
     const batch = writeBatch(db);
-    for (const trail of DEFAULT_TRAILS) {
-      batch.set(doc(db, 'trails', trail.id), {
-        ...trail,
-        updatedAt: serverTimestamp(),
-        updatedBy: officerUid,
-      });
-    }
-    for (const mod of DEFAULT_LEARNING_MODULES) {
-      batch.set(doc(db, 'learningModules', mod.id), {
-        ...mod,
-        updatedAt: serverTimestamp(),
-        updatedBy: officerUid,
-      });
-    }
-    for (const eco of DEFAULT_ECOLOGY_ENTRIES) {
-      batch.set(doc(db, 'ecologyEntries', eco.id), {
-        ...eco,
-        updatedAt: serverTimestamp(),
-        updatedBy: officerUid,
-      });
-    }
-    for (const quiz of DEFAULT_ECO_QUIZ_QUESTIONS) {
-      batch.set(doc(db, 'quizQuestions', quiz.id), {
-        ...quiz,
-        updatedAt: serverTimestamp(),
-        updatedBy: officerUid,
-      });
-    }
-    for (const hb of DEFAULT_HANDBOOK_ITEMS) {
-      batch.set(doc(db, 'handbookItems', hb.id), {
-        ...hb,
-        updatedAt: serverTimestamp(),
-        updatedBy: officerUid,
-      });
-    }
-    batch.set(doc(db, 'bookingRules', 'global'), {
-      ...DEFAULT_BOOKING_RULES_CONFIG,
-      updatedAt: serverTimestamp(),
-      updatedBy: officerUid,
-    });
-    for (const photo of DEFAULT_GALLERY_PHOTOS) {
-      batch.set(doc(db, 'galleryPhotos', photo.id), {
-        ...photo,
-        createdAt: serverTimestamp(),
-        createdBy: officerUid,
-      });
+    for (const op of ops.slice(i, i + CHUNK_SIZE)) {
+      batch.set(op.ref, op.data);
     }
     await batch.commit();
+  }
+}
+
+export interface FirestoreCollectionStats {
+  trails: number;
+  learningModules: number;
+  handbookItems: number;
+  ecologyEntries: number;
+  quizQuestions: number;
+  galleryPhotos: number;
+  hasBookingRules: boolean;
+  hasBookingSchedule: boolean;
+  bookings: number;
+}
+
+export async function fetchFirestoreCollectionStats(): Promise<FirestoreCollectionStats> {
+  try {
+    const [
+      trailsSnap,
+      modulesSnap,
+      handbookSnap,
+      ecologySnap,
+      quizSnap,
+      gallerySnap,
+      rulesDoc,
+      scheduleDoc,
+      bookingsSnap,
+    ] = await Promise.all([
+      getDocs(query(collection(db, 'trails'), limit(100))),
+      getDocs(query(collection(db, 'learningModules'), limit(100))),
+      getDocs(query(collection(db, 'handbookItems'), limit(150))),
+      getDocs(query(collection(db, 'ecologyEntries'), limit(100))),
+      getDocs(query(collection(db, 'quizQuestions'), limit(100))),
+      getDocs(query(collection(db, 'galleryPhotos'), limit(200))),
+      getDoc(doc(db, 'bookingRules', 'global')),
+      getDoc(doc(db, 'bookingSettings', 'global')),
+      getDocs(query(collection(db, 'bookings'), limit(1000))),
+    ]);
+
+    return {
+      trails: trailsSnap.size,
+      learningModules: modulesSnap.size,
+      handbookItems: handbookSnap.size,
+      ecologyEntries: ecologySnap.size,
+      quizQuestions: quizSnap.size,
+      galleryPhotos: gallerySnap.size,
+      hasBookingRules: rulesDoc.exists(),
+      hasBookingSchedule: scheduleDoc.exists(),
+      bookings: bookingsSnap.size,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'firestore_stats');
+  }
+}
+
+export interface SeedResult {
+  createdCount: number;
+  skippedCount: number;
+  collectionsSeeded: string[];
+}
+
+export async function seedDefaultParkDataOfficer(officerUid: string): Promise<SeedResult> {
+  try {
+    const [
+      trailsSnap,
+      modulesSnap,
+      ecologySnap,
+      quizSnap,
+      handbookSnap,
+      gallerySnap,
+      rulesDoc,
+      scheduleDoc,
+    ] = await Promise.all([
+      getDocs(query(collection(db, 'trails'), limit(100))),
+      getDocs(query(collection(db, 'learningModules'), limit(100))),
+      getDocs(query(collection(db, 'ecologyEntries'), limit(100))),
+      getDocs(query(collection(db, 'quizQuestions'), limit(100))),
+      getDocs(query(collection(db, 'handbookItems'), limit(150))),
+      getDocs(query(collection(db, 'galleryPhotos'), limit(200))),
+      getDoc(doc(db, 'bookingRules', 'global')),
+      getDoc(doc(db, 'bookingSettings', 'global')),
+    ]);
+
+    const existingTrailIds = new Set(trailsSnap.docs.map((d) => d.id));
+    const existingModuleIds = new Set(modulesSnap.docs.map((d) => d.id));
+    const existingEcologyIds = new Set(ecologySnap.docs.map((d) => d.id));
+    const existingQuizIds = new Set(quizSnap.docs.map((d) => d.id));
+    const existingHandbookIds = new Set(handbookSnap.docs.map((d) => d.id));
+    const existingGalleryIds = new Set(gallerySnap.docs.map((d) => d.id));
+
+    const ops: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
+    const seededSet = new Set<string>();
+    let skippedCount = 0;
+
+    for (const trail of DEFAULT_TRAILS) {
+      if (existingTrailIds.has(trail.id)) {
+        skippedCount += 1;
+        continue;
+      }
+      ops.push({
+        ref: doc(db, 'trails', trail.id),
+        data: buildSanitizedTrailDoc(trail, officerUid),
+      });
+      seededSet.add('เส้นทางเดินป่า');
+    }
+
+    for (const mod of DEFAULT_LEARNING_MODULES) {
+      if (existingModuleIds.has(mod.id)) {
+        skippedCount += 1;
+        continue;
+      }
+      ops.push({
+        ref: doc(db, 'learningModules', mod.id),
+        data: buildSanitizedModuleDoc(mod, officerUid),
+      });
+      seededSet.add('บทเรียนห้องเรียนรู้');
+    }
+
+    for (const eco of DEFAULT_ECOLOGY_ENTRIES) {
+      if (existingEcologyIds.has(eco.id)) {
+        skippedCount += 1;
+        continue;
+      }
+      ops.push({
+        ref: doc(db, 'ecologyEntries', eco.id),
+        data: buildSanitizedEcologyDoc(eco, officerUid),
+      });
+      seededSet.add('สารานุกรมสิ่งมีชีวิต');
+    }
+
+    for (const quiz of DEFAULT_ECO_QUIZ_QUESTIONS) {
+      if (existingQuizIds.has(quiz.id)) {
+        skippedCount += 1;
+        continue;
+      }
+      ops.push({
+        ref: doc(db, 'quizQuestions', quiz.id),
+        data: buildSanitizedQuizDoc(quiz, officerUid),
+      });
+      seededSet.add('แบบทดสอบ');
+    }
+
+    for (const hb of DEFAULT_HANDBOOK_ITEMS) {
+      if (existingHandbookIds.has(hb.id)) {
+        skippedCount += 1;
+        continue;
+      }
+      ops.push({
+        ref: doc(db, 'handbookItems', hb.id),
+        data: buildSanitizedHandbookDoc(hb, officerUid),
+      });
+      seededSet.add('คู่มือห้องเรียนธรรมชาติ');
+    }
+
+    if (!rulesDoc.exists()) {
+      ops.push({
+        ref: doc(db, 'bookingRules', 'global'),
+        data: buildSanitizedBookingRulesDoc(DEFAULT_BOOKING_RULES_CONFIG, officerUid),
+      });
+      seededSet.add('กฎระเบียบใบจอง');
+    } else {
+      skippedCount += 1;
+    }
+
+    if (!scheduleDoc.exists()) {
+      ops.push({
+        ref: doc(db, 'bookingSettings', 'global'),
+        data: buildSanitizedBookingScheduleDoc(DEFAULT_BOOKING_SCHEDULE, officerUid),
+      });
+      seededSet.add('ตารางวัน-เวลาจอง');
+    } else {
+      skippedCount += 1;
+    }
+
+    for (const photo of DEFAULT_GALLERY_PHOTOS) {
+      if (existingGalleryIds.has(photo.id)) {
+        skippedCount += 1;
+        continue;
+      }
+      const docPayload = buildSanitizedGalleryCreateDoc(photo, officerUid);
+      if (docPayload) {
+        ops.push({
+          ref: doc(db, 'galleryPhotos', photo.id),
+          data: docPayload,
+        });
+        seededSet.add('คลังภาพกิจกรรม');
+      }
+    }
+
+    if (ops.length > 0) {
+      await commitWriteOpsInChunks(ops);
+    }
+
+    return {
+      createdCount: ops.length,
+      skippedCount,
+      collectionsSeeded: Array.from(seededSet),
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'seed_park_data');
+  }
+}
+
+export interface RestoreBackupPayloadInput {
+  trails: Trail[];
+  modules: LearningModule[];
+  handbookItems: NatureHandbookItem[];
+  bookingRules: BookingRulesConfig;
+  quizQuestions: QuizQuestion[];
+  bookingSchedule: BookingSchedule;
+  ecologyEntries: EcologyEntry[];
+  galleryPhotos: GalleryPhoto[];
+}
+
+export interface RestoreBackupResult {
+  trailsCount: number;
+  modulesCount: number;
+  handbookCount: number;
+  ecologyCount: number;
+  quizCount: number;
+  galleryCount: number;
+}
+
+export async function restoreSettingsFromBackupOfficer(
+  backup: RestoreBackupPayloadInput,
+  officerUid: string
+): Promise<RestoreBackupResult> {
+  try {
+    const existingGallerySnap = await getDocs(query(collection(db, 'galleryPhotos'), limit(200)));
+    const existingGalleryMeta = new Map<string, { createdAt: unknown; createdBy: string }>();
+    for (const d of existingGallerySnap.docs) {
+      const data = d.data() as { createdAt?: unknown; createdBy?: string };
+      if (data.createdAt && typeof data.createdBy === 'string' && data.createdBy) {
+        existingGalleryMeta.set(d.id, {
+          createdAt: data.createdAt,
+          createdBy: data.createdBy,
+        });
+      }
+    }
+
+    const ops: Array<{ ref: ReturnType<typeof doc>; data: Record<string, unknown> }> = [];
+
+    const trails = (backup.trails || []).slice(0, 80);
+    for (const trail of trails) {
+      const payload = buildSanitizedTrailDoc(trail, officerUid);
+      ops.push({
+        ref: doc(db, 'trails', String(payload.id)),
+        data: payload,
+      });
+    }
+
+    const modules = (backup.modules || []).slice(0, 80);
+    for (const mod of modules) {
+      const payload = buildSanitizedModuleDoc(mod, officerUid);
+      ops.push({
+        ref: doc(db, 'learningModules', String(payload.id)),
+        data: payload,
+      });
+    }
+
+    const handbookItems = (backup.handbookItems || []).slice(0, 120);
+    for (const hb of handbookItems) {
+      const payload = buildSanitizedHandbookDoc(hb, officerUid);
+      ops.push({
+        ref: doc(db, 'handbookItems', String(payload.id)),
+        data: payload,
+      });
+    }
+
+    const ecologyEntries = (backup.ecologyEntries || []).slice(0, 80);
+    for (const eco of ecologyEntries) {
+      const payload = buildSanitizedEcologyDoc(eco, officerUid);
+      ops.push({
+        ref: doc(db, 'ecologyEntries', String(payload.id)),
+        data: payload,
+      });
+    }
+
+    const quizQuestions = (backup.quizQuestions || []).slice(0, 80);
+    for (const quiz of quizQuestions) {
+      const payload = buildSanitizedQuizDoc(quiz, officerUid);
+      ops.push({
+        ref: doc(db, 'quizQuestions', String(payload.id)),
+        data: payload,
+      });
+    }
+
+    if (backup.bookingRules) {
+      ops.push({
+        ref: doc(db, 'bookingRules', 'global'),
+        data: buildSanitizedBookingRulesDoc(backup.bookingRules, officerUid),
+      });
+    }
+
+    if (backup.bookingSchedule) {
+      ops.push({
+        ref: doc(db, 'bookingSettings', 'global'),
+        data: buildSanitizedBookingScheduleDoc(backup.bookingSchedule, officerUid),
+      });
+    }
+
+    let galleryCount = 0;
+    const galleryPhotos = (backup.galleryPhotos || []).slice(0, 150);
+    for (const photo of galleryPhotos) {
+      const id = sanitizeId(photo.id || `photo_${Date.now()}`);
+      const imageUrl = (photo.imageUrl || '').trim().slice(0, 350000);
+      if (!imageUrl) continue;
+      const existingMeta = existingGalleryMeta.get(id);
+      const payload: Record<string, unknown> = {
+        id,
+        title: clampString(photo.title || id, 200) || id,
+        category: clampString(photo.category || 'เส้นทางเดินป่า', 80) || 'เส้นทางเดินป่า',
+        imageUrl,
+        createdAt: existingMeta ? existingMeta.createdAt : serverTimestamp(),
+        createdBy: existingMeta ? existingMeta.createdBy : officerUid,
+      };
+      if (photo.caption?.trim()) payload.caption = clampString(photo.caption, 500);
+      if (photo.driveFileId?.trim()) payload.driveFileId = clampString(photo.driveFileId, 200);
+      ops.push({
+        ref: doc(db, 'galleryPhotos', id),
+        data: payload,
+      });
+      galleryCount += 1;
+    }
+
+    if (ops.length > 0) {
+      await commitWriteOpsInChunks(ops);
+    }
+
+    return {
+      trailsCount: trails.length,
+      modulesCount: modules.length,
+      handbookCount: handbookItems.length,
+      ecologyCount: ecologyEntries.length,
+      quizCount: quizQuestions.length,
+      galleryCount,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'restore_park_backup');
   }
 }

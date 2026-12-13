@@ -26,10 +26,12 @@ import {
   PlayCircle,
   Plus,
   Printer,
+  RefreshCw,
   RotateCcw,
   Save,
   ShieldAlert,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -47,7 +49,10 @@ import {
   deleteQuizQuestionOfficer,
   deleteTrailOfficer,
   fetchAllBookingsForOfficer,
+  fetchFirestoreCollectionStats,
   fetchMonthlyBookingsForOfficer,
+  formatFirestoreErrorMessage,
+  restoreSettingsFromBackupOfficer,
   saveBackupSheetConfigOfficer,
   saveBookingRulesConfigOfficer,
   saveEcologyEntryOfficer,
@@ -57,14 +62,19 @@ import {
   saveTrailOfficer,
   seedDefaultParkDataOfficer,
   updateBookingStatus,
+  type FirestoreCollectionStats,
 } from '../services/parkFirestore';
 import {
   backupAllDataToGoogleSheet,
+  createBackupJsonContent,
   exportDailyRosterToSheets,
   generateCsvContent,
+  parseBackupSnapshotJson,
   syncDayScheduleToCalendar,
+  uploadFullBackupJsonToDrive,
   uploadPhotoToDrive,
   uploadRosterReportToDrive,
+  type ParkBackupSnapshot,
 } from '../services/workspaceService';
 import {
   extractYouTubeVideoId,
@@ -138,7 +148,8 @@ type StaffTab =
   | 'quiz'
   | 'rules'
   | 'ecology'
-  | 'gallery';
+  | 'gallery'
+  | 'backup';
 
 const HANDBOOK_CATEGORY_LABELS: Record<NatureHandbookCategory, string> = {
   prep: 'การเตรียมตัวและอุปกรณ์',
@@ -294,6 +305,18 @@ export const StaffPortalSection: React.FC<Props> = ({
     originalFileName?: string;
   } | null>(null);
 
+  // Backup & Restore State
+  const [seedingData, setSeedingData] = useState(false);
+  const [collectionStats, setCollectionStats] =
+    useState<FirestoreCollectionStats | null>(null);
+  const [loadingStats, setLoadingStats] = useState(false);
+  const [downloadingBackup, setDownloadingBackup] = useState(false);
+  const [pendingRestoreBackup, setPendingRestoreBackup] = useState<{
+    fileName: string;
+    snapshot: ParkBackupSnapshot;
+  } | null>(null);
+  const [restoreFileError, setRestoreFileError] = useState<string | null>(null);
+
   const loadBookings = async () => {
     if (!user || !isAdmin) return;
     setLoadingBookings(true);
@@ -305,7 +328,7 @@ export const StaffPortalSection: React.FC<Props> = ({
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'โหลดข้อมูลการจองไม่สำเร็จ',
+        text: formatFirestoreErrorMessage(err),
       });
     } finally {
       setLoadingBookings(false);
@@ -325,6 +348,19 @@ export const StaffPortalSection: React.FC<Props> = ({
     }
   };
 
+  const loadCollectionStats = async () => {
+    if (!user || !isAdmin) return;
+    setLoadingStats(true);
+    try {
+      const stats = await fetchFirestoreCollectionStats();
+      setCollectionStats(stats);
+    } catch {
+      // Keep previous stats if transient failure
+    } finally {
+      setLoadingStats(false);
+    }
+  };
+
   useEffect(() => {
     if (user && isAdmin) {
       void loadBookings();
@@ -336,6 +372,12 @@ export const StaffPortalSection: React.FC<Props> = ({
       void loadMonthlyBookings();
     }
   }, [user, isAdmin, officerMonth, rosterRefreshKey]);
+
+  useEffect(() => {
+    if (user && isAdmin && activeTab === 'backup') {
+      void loadCollectionStats();
+    }
+  }, [user, isAdmin, activeTab, rosterRefreshKey]);
 
   const runConfirmedAction = async () => {
     if (!confirmState) return;
@@ -427,10 +469,10 @@ export const StaffPortalSection: React.FC<Props> = ({
     setConfirmState({
       title: 'สำรองข้อมูลตั้งค่า & รายชื่อทั้งหมดลง Google Sheet',
       description: backupConfig?.spreadsheetId
-        ? `ระบบจะอัปเดตข้อมูลล่าสุด (รายชื่อผู้จองทั้งหมดทุกวัน + การตั้งค่าระบบทั้ง 7 แท็บ) ลงในไฟล์ Google Sheet สำรองข้อมูล (${backupConfig.spreadsheetId})`
+        ? `ระบบจะอัปเดตข้อมูลล่าสุด (รายชื่อผู้จองทั้งหมดทุกวัน + การตั้งค่าระบบครบทั้ง 8 หมวด) ลงในไฟล์ Google Sheet สำรองข้อมูล (${backupConfig.spreadsheetId})`
         : `ระบบจะสร้างไฟล์ Google Sheet ใหม่ใน Google Drive ของเจ้าหน้าที่ (${user.email}) เพื่อเก็บสำรองข้อมูลการตั้งค่าและรายชื่อนักท่องเที่ยวทั้งหมด`,
       details: [
-        `ประกอบด้วย 8 แผ่นงาน: รายชื่อผู้จองทั้งหมด, เส้นทาง, ตารางเวลา, บทเรียน, คู่มือห้องเรียน, ข้อสอบ, กฎระเบียบใบจอง, สารานุกรม&คลังภาพ`,
+        `ประกอบด้วย 9 แผ่นงาน: รายชื่อผู้จองทั้งหมด, เส้นทาง, บทเรียน, คู่มือห้องเรียน, กฎระเบียบใบจอง, ข้อสอบ, ตารางวัน-เวลาจอง, สารานุกรมสิ่งมีชีวิต, คลังภาพกิจกรรม`,
       ],
       confirmLabel: backupConfig?.spreadsheetId
         ? 'อัปเดตสำรองข้อมูลเดี๋ยวนี้'
@@ -449,6 +491,7 @@ export const StaffPortalSection: React.FC<Props> = ({
             quizQuestions,
             bookingSchedule,
             ecologyEntries,
+            galleryPhotos: gallery,
           }
         );
         const savedCfg = await saveBackupSheetConfigOfficer(
@@ -463,9 +506,140 @@ export const StaffPortalSection: React.FC<Props> = ({
         onBackupCompleted(savedCfg);
         setFeedback({
           type: 'success',
-          text: `สำรองข้อมูลทั้งหมด (${allBookings.length} รายการจอง และข้อมูลตั้งค่าระบบ 7 แท็บ) ลง Google Sheet เรียบร้อยแล้ว`,
+          text: `สำรองข้อมูลทั้งหมด (${allBookings.length} รายการจอง และข้อมูลตั้งค่าครบทั้ง 8 หมวด) ลง Google Sheet เรียบร้อยแล้ว`,
           linkUrl: res.spreadsheetUrl,
           linkLabel: 'เปิดไฟล์ Google Sheet สำรองข้อมูล',
+        });
+      },
+    });
+  };
+
+  const handleDownloadFullJsonBackup = async () => {
+    if (!user || downloadingBackup) return;
+    setDownloadingBackup(true);
+    try {
+      const allBookings = await fetchAllBookingsForOfficer();
+      const jsonText = createBackupJsonContent(
+        {
+          bookings: allBookings,
+          trails,
+          modules,
+          handbookItems,
+          bookingRules,
+          quizQuestions,
+          bookingSchedule,
+          ecologyEntries,
+          galleryPhotos: gallery,
+        },
+        user.email || user.uid
+      );
+      const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `สำรองระบบ_ฅนเดินป่า_แม่วาง_${formatLocalDateIso()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setFeedback({
+        type: 'success',
+        text: `ดาวน์โหลดไฟล์สำรองข้อมูลครบชุด (.json) เรียบร้อยแล้ว (${allBookings.length} รายการจอง, ${trails.length} เส้นทาง, ${modules.length} บทเรียน, ${gallery.length} ภาพ)`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: formatFirestoreErrorMessage(err),
+      });
+    } finally {
+      setDownloadingBackup(false);
+    }
+  };
+
+  const handleUploadFullJsonToDrive = () => {
+    if (!user) return;
+    if (!workspaceToken) {
+      void onSignIn(true);
+      return;
+    }
+    const fileName = `สำรองระบบ_ฅนเดินป่า_แม่วาง_${formatLocalDateIso()}.json`;
+    setConfirmState({
+      title: 'สำรองไฟล์ฉบับเต็ม (.json) เก็บลง Google Drive',
+      description: `ระบบจะอัปโหลดไฟล์สำรองข้อมูลฉบับสมบูรณ์ (เก็บทั้งการตั้งค่าทั้งหมด รูปภาพที่อัปโหลด/ครอป และรายชื่อผู้จอง) ไปเก็บไว้ใน Google Drive ของบัญชี ${user.email}`,
+      details: [
+        `ชื่อไฟล์: ${fileName}`,
+        `เส้นทาง ${trails.length} · บทเรียน ${modules.length} · คู่มือ ${handbookItems.length} · ข้อสอบ ${quizQuestions.length} · สารานุกรม ${ecologyEntries.length} · คลังภาพ ${gallery.length}`,
+      ],
+      confirmLabel: 'อัปโหลดไฟล์สำรองลง Drive',
+      action: async () => {
+        const allBookings = await fetchAllBookingsForOfficer();
+        const jsonText = createBackupJsonContent(
+          {
+            bookings: allBookings,
+            trails,
+            modules,
+            handbookItems,
+            bookingRules,
+            quizQuestions,
+            bookingSchedule,
+            ecologyEntries,
+            galleryPhotos: gallery,
+          },
+          user.email || user.uid
+        );
+        const res = await uploadFullBackupJsonToDrive(workspaceToken, jsonText, fileName);
+        setFeedback({
+          type: 'success',
+          text: `อัปโหลดไฟล์สำรองข้อมูลฉบับเต็ม (.json) ไปยัง Google Drive เรียบร้อยแล้ว`,
+          linkUrl: res.webViewLink,
+          linkLabel: 'เปิดไฟล์สำรองใน Google Drive',
+        });
+      },
+    });
+  };
+
+  const handleSelectRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setRestoreFileError(null);
+    try {
+      const text = await file.text();
+      const snapshot = parseBackupSnapshotJson(text);
+      setPendingRestoreBackup({
+        fileName: file.name,
+        snapshot,
+      });
+    } catch (err) {
+      setPendingRestoreBackup(null);
+      setRestoreFileError(
+        err instanceof Error ? err.message : 'ไม่สามารถอ่านไฟล์สำรองข้อมูลได้'
+      );
+    }
+  };
+
+  const handleConfirmRestoreBackup = () => {
+    if (!user || !pendingRestoreBackup) return;
+    const { fileName, snapshot } = pendingRestoreBackup;
+    const { data } = snapshot;
+    setConfirmState({
+      title: 'ยืนยันการกู้คืนการตั้งค่าจากไฟล์สำรองลงฐานข้อมูล',
+      description: `ระบบจะเขียนทับข้อมูลการตั้งค่าปัจจุบันใน Firestore ด้วยข้อมูลจากไฟล์ "${fileName}" (รายชื่อผู้จองที่มีอยู่เดิมในระบบจะไม่ถูกลบหรือเขียนทับ)`,
+      details: [
+        `เส้นทางเดินป่า: ${data.trails.length} เส้นทาง`,
+        `บทเรียนห้องเรียนรู้: ${data.modules.length} บทเรียน`,
+        `คู่มือห้องเรียนธรรมชาติ: ${data.handbookItems.length} รายการ`,
+        `แบบทดสอบ: ${data.quizQuestions.length} ข้อ · สารานุกรม: ${data.ecologyEntries.length} รายการ`,
+        `คลังภาพกิจกรรม: ${data.galleryPhotos.length} ภาพ + กฎระเบียบ & กำหนดวัน-เวลาจอง`,
+      ],
+      confirmLabel: 'กู้คืนการตั้งค่าเดี๋ยวนี้',
+      isDanger: true,
+      action: async () => {
+        const res = await restoreSettingsFromBackupOfficer(data, user.uid);
+        await onRefreshAll();
+        await loadCollectionStats();
+        setPendingRestoreBackup(null);
+        setFeedback({
+          type: 'success',
+          text: `กู้คืนข้อมูลจากไฟล์สำรองสำเร็จแล้ว (เส้นทาง ${res.trailsCount}, บทเรียน ${res.modulesCount}, คู่มือ ${res.handbookCount}, ข้อสอบ ${res.quizCount}, สารานุกรม ${res.ecologyCount}, คลังภาพ ${res.galleryCount} ภาพ)`,
         });
       },
     });
@@ -1028,19 +1202,26 @@ export const StaffPortalSection: React.FC<Props> = ({
   };
 
   const handleSeedInitialData = async () => {
-    if (!user) return;
+    if (!user || seedingData) return;
+    setSeedingData(true);
     try {
-      await seedDefaultParkDataOfficer(user.uid);
+      const result = await seedDefaultParkDataOfficer(user.uid);
       await onRefreshAll();
+      await loadCollectionStats();
       setFeedback({
         type: 'success',
-        text: 'บันทึกข้อมูลเริ่มต้น (เส้นทาง บทเรียน และคลังภาพ) ลงฐานข้อมูล Firestore เรียบร้อยแล้ว',
+        text:
+          result.createdCount > 0
+            ? `บันทึกข้อมูลเริ่มต้นที่ยังไม่มีในฐานข้อมูลเพิ่มเติม ${result.createdCount} รายการ (${result.collectionsSeeded.join(', ')}) เรียบร้อยแล้ว และคงข้อมูลที่เจ้าหน้าที่แก้ไขไว้เดิม ${result.skippedCount} รายการ`
+            : `ข้อมูลเริ่มต้นทั้งหมด (${result.skippedCount} รายการ) มีอยู่ในฐานข้อมูล Firestore ครบถ้วนแล้ว ไม่มีการเขียนทับข้อมูลที่เจ้าหน้าที่ตั้งค่าไว้`,
       });
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'ซิงค์ข้อมูลไม่สำเร็จ',
+        text: formatFirestoreErrorMessage(err),
       });
+    } finally {
+      setSeedingData(false);
     }
   };
 
@@ -1090,11 +1271,16 @@ export const StaffPortalSection: React.FC<Props> = ({
             )}
             <button
               type="button"
-              onClick={handleSeedInitialData}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#518E45]/40 text-xs font-medium text-[#20372F] rounded-lg hover:bg-[#F1CA30]/20 transition-colors whitespace-nowrap"
+              onClick={() => void handleSeedInitialData()}
+              disabled={seedingData}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#518E45]/40 text-xs font-medium text-[#20372F] rounded-lg hover:bg-[#F1CA30]/20 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
               <Database className="w-3.5 h-3.5 text-[#518E45]" />
-              <span>ซิงค์ข้อมูลเริ่มต้นลงฐานข้อมูล</span>
+              <span>
+                {seedingData
+                  ? 'กำลังซิงค์ข้อมูลลงฐานข้อมูล...'
+                  : 'ซิงค์ข้อมูลเริ่มต้นลงฐานข้อมูล'}
+              </span>
             </button>
             {onSignOut && (
               <button
@@ -1166,6 +1352,7 @@ export const StaffPortalSection: React.FC<Props> = ({
             { id: 'rules', label: 'กฎระเบียบใบจอง' },
             { id: 'ecology', label: 'สารานุกรมสิ่งมีชีวิต' },
             { id: 'gallery', label: 'เพิ่มรูปภาพ & คลังภาพ' },
+            { id: 'backup', label: 'สำรอง & กู้คืนข้อมูล' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -1347,7 +1534,7 @@ export const StaffPortalSection: React.FC<Props> = ({
                       ? `สำรองข้อมูลล่าสุดเมื่อ ${new Date(
                           backupConfig.lastBackedUpAt
                         ).toLocaleString('th-TH')} โดย ${backupConfig.lastBackedUpBy || user.email}`
-                      : 'สร้างไฟล์ Google Sheet แยกแท็บเก็บทั้งรายชื่อผู้จองทั้งหมด เส้นทาง ตารางเวลา บทเรียน คู่มือ ข้อสอบ กฎระเบียบ และสารานุกรม'}
+                      : 'สร้างไฟล์ Google Sheet แยก 9 แท็บ เก็บทั้งรายชื่อผู้จองทั้งหมด เส้นทาง ตารางเวลา บทเรียน คู่มือ ข้อสอบ กฎระเบียบ สารานุกรม และคลังภาพ'}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -3952,6 +4139,259 @@ export const StaffPortalSection: React.FC<Props> = ({
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* ─── TAB 10: BACKUP, SYNC & DISASTER RECOVERY ──────────────────────── */}
+        {activeTab === 'backup' && (
+          <div className="space-y-6">
+            {/* 1. Live Database Status & Initial Seed Sync */}
+            <div className="bg-white border border-[#518E45]/30 rounded-xl p-6 space-y-5 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-200 pb-4">
+                <div className="space-y-1">
+                  <h3 className="font-serif font-bold text-lg text-[#20372F] flex items-center gap-2">
+                    <Database className="w-5 h-5 text-[#518E45]" />
+                    <span>สถานะการจัดเก็บข้อมูลในฐานข้อมูลหลัก (Firestore) &amp; ซิงค์ข้อมูลเริ่มต้น</span>
+                  </h3>
+                  <p className="text-xs text-[#20372F]/75 leading-relaxed">
+                    ตรวจสอบจำนวนข้อมูลที่บันทึกจริงอยู่ในฐานข้อมูล และเพิ่มข้อมูลเริ่มต้นเฉพาะส่วนที่ยังไม่มีโดยไม่เขียนทับการตั้งค่าที่เจ้าหน้าที่แก้ไขไว้
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void loadCollectionStats()}
+                    disabled={loadingStats}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F9F6EB] border border-[#518E45]/35 text-xs font-semibold text-[#20372F] rounded-lg hover:bg-[#518E45]/10 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 text-[#518E45] ${loadingStats ? 'animate-spin' : ''}`} />
+                    <span>รีเฟรชสถานะ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSeedInitialData()}
+                    disabled={seedingData}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg hover:bg-[#20372F]/90 disabled:opacity-50"
+                  >
+                    <Database className="w-3.5 h-3.5" />
+                    <span>
+                      {seedingData
+                        ? 'กำลังซิงค์ข้อมูลเริ่มต้น...'
+                        : 'ซิงค์ข้อมูลเริ่มต้นที่ขาดลงฐานข้อมูล'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {loadingStats && !collectionStats ? (
+                <p className="text-xs text-stone-500 py-4 text-center">
+                  กำลังตรวจสอบสถานะเอกสารในฐานข้อมูล Firestore...
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                  {[
+                    { label: 'เส้นทางเดินป่า', value: collectionStats ? `${collectionStats.trails} เส้นทาง` : `${trails.length} (ใช้งาน)` },
+                    { label: 'บทเรียนห้องเรียนรู้', value: collectionStats ? `${collectionStats.learningModules} บทเรียน` : `${modules.length} (ใช้งาน)` },
+                    { label: 'คู่มือห้องเรียน', value: collectionStats ? `${collectionStats.handbookItems} หัวข้อ` : `${handbookItems.length} (ใช้งาน)` },
+                    { label: 'สารานุกรมสิ่งมีชีวิต', value: collectionStats ? `${collectionStats.ecologyEntries} รายการ` : `${ecologyEntries.length} (ใช้งาน)` },
+                    { label: 'แบบทดสอบ', value: collectionStats ? `${collectionStats.quizQuestions} ข้อ` : `${quizQuestions.length} (ใช้งาน)` },
+                    { label: 'คลังภาพกิจกรรม', value: collectionStats ? `${collectionStats.galleryPhotos} ภาพ` : `${gallery.length} (ใช้งาน)` },
+                    {
+                      label: 'กฎระเบียบใบจอง',
+                      value: collectionStats
+                        ? collectionStats.hasBookingRules
+                          ? 'บันทึกในฐานข้อมูลแล้ว'
+                          : 'ยังใช้ค่าเริ่มต้น'
+                        : '-',
+                    },
+                    {
+                      label: 'กำหนดวัน-เวลาจอง',
+                      value: collectionStats
+                        ? collectionStats.hasBookingSchedule
+                          ? 'บันทึกในฐานข้อมูลแล้ว'
+                          : 'ยังใช้ค่าเริ่มต้น'
+                        : '-',
+                    },
+                    { label: 'รายการจองสะสม', value: collectionStats ? `${collectionStats.bookings} คณะ` : '-' },
+                  ].map((stat) => (
+                    <div
+                      key={stat.label}
+                      className="rounded-lg bg-[#F9F6EB]/80 border border-[#518E45]/25 px-3.5 py-2.5 space-y-0.5"
+                    >
+                      <p className="text-[11px] text-[#20372F]/70">{stat.label}</p>
+                      <p className="text-xs font-bold text-[#20372F]">{stat.value}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 2. Google Sheet & Google Drive Cloud Backup */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white border border-[#518E45]/30 rounded-xl p-6 space-y-4 shadow-xs flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-serif font-bold text-base text-[#20372F] flex items-center gap-2">
+                      <FileSpreadsheet className="w-5 h-5 text-[#518E45]" />
+                      <span>สำรองข้อมูลลง Google Sheet (แยก 9 แผ่นงาน)</span>
+                    </h3>
+                    {workspaceToken ? (
+                      <span className="text-[11px] font-semibold text-[#518E45] bg-[#518E45]/10 px-2.5 py-0.5 rounded-full">
+                        เชื่อมต่อ Google แล้ว
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
+                        ยังไม่เชื่อมต่อสิทธิ์
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#20372F]/75 leading-relaxed">
+                    จัดเก็บรายชื่อผู้จองเดินป่าทั้งหมด เส้นทาง บทเรียน คู่มือ กฎระเบียบ ข้อสอบ กำหนดวัน-เวลา สารานุกรม และคลังภาพ ลงสเปรดชีตใน Google Drive ของเจ้าหน้าที่ เพื่อให้เปิดอ่านและพิมพ์ได้ง่ายทุกเมื่อ
+                  </p>
+                  {backupConfig?.lastBackedUpAt && (
+                    <p className="text-[11px] text-[#518E45] font-medium">
+                      อัปเดตล่าสุดเมื่อ {new Date(backupConfig.lastBackedUpAt).toLocaleString('th-TH')} โดย{' '}
+                      {backupConfig.lastBackedUpBy || user.email}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  {backupConfig?.spreadsheetUrl && (
+                    <a
+                      href={backupConfig.spreadsheetUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F9F6EB] border border-[#518E45]/40 text-[#518E45] text-xs font-semibold rounded-lg hover:bg-[#518E45] hover:text-white transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>เปิด Google Sheet สำรองข้อมูล</span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleFullBackupToGoogleSheet}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#518E45] text-white text-xs font-semibold rounded-lg hover:bg-[#20372F] transition-colors"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>
+                      {!workspaceToken
+                        ? 'เชื่อมต่อ Google เพื่อสำรองลง Sheet'
+                        : backupConfig?.spreadsheetId
+                        ? 'อัปเดตสำรองข้อมูลลง Google Sheet'
+                        : 'สร้าง Google Sheet สำรองข้อมูลทั้งหมด'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 3. Lossless JSON Backup (Offline Download & Google Drive) */}
+              <div className="bg-white border border-[#518E45]/30 rounded-xl p-6 space-y-4 shadow-xs flex flex-col justify-between">
+                <div className="space-y-2">
+                  <h3 className="font-serif font-bold text-base text-[#20372F] flex items-center gap-2">
+                    <Download className="w-5 h-5 text-[#518E45]" />
+                    <span>สำรองข้อมูลฉบับสมบูรณ์ (.json) — ใช้กู้คืนระบบได้ 100%</span>
+                  </h3>
+                  <p className="text-xs text-[#20372F]/75 leading-relaxed">
+                    ดาวน์โหลดไฟล์สำรองฉบับเต็มไว้ในเครื่องหรือบันทึกขึ้น Google Drive โดยเก็บข้อมูลการตั้งค่าทุกส่วน รูปภาพที่อัปโหลด/ครอปทั้งหมด และรายชื่อผู้จองไว้ครบถ้วน สามารถใช้ได้ทันทีแม้ไม่ได้เชื่อมต่อ Google Workspace
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadFullJsonBackup()}
+                    disabled={downloadingBackup}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg hover:bg-[#20372F]/90 disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>
+                      {downloadingBackup
+                        ? 'กำลังเตรียมไฟล์สำรอง...'
+                        : 'ดาวน์โหลดไฟล์สำรองทั้งหมด (.json)'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleUploadFullJsonToDrive}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#518E45]/40 text-[#20372F] text-xs font-semibold rounded-lg hover:bg-[#F9F6EB]"
+                  >
+                    <FolderUp className="w-3.5 h-3.5 text-[#518E45]" />
+                    <span>
+                      {workspaceToken
+                        ? 'สำรองไฟล์ .json ลง Google Drive'
+                        : 'เชื่อมต่อ Google เพื่อเก็บลง Drive'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Restore Settings from JSON Backup */}
+            <div className="bg-white border border-[#518E45]/30 rounded-xl p-6 space-y-4 shadow-xs">
+              <div className="space-y-1">
+                <h3 className="font-serif font-bold text-base text-[#20372F] flex items-center gap-2">
+                  <RotateCcw className="w-5 h-5 text-[#518E45]" />
+                  <span>กู้คืนการตั้งค่าและเนื้อหาจากไฟล์สำรอง (.json)</span>
+                </h3>
+                <p className="text-xs text-[#20372F]/75 leading-relaxed">
+                  เลือกไฟล์ <code className="font-mono">.json</code> ที่เคยดาวน์โหลดจากระบบเพื่อกู้คืนเส้นทางเดินป่า บทเรียน คู่มือ ข้อสอบ กฎระเบียบ กำหนดวัน-เวลาจอง สารานุกรม และคลังภาพ กลับเข้าสู่ฐานข้อมูล Firestore (ข้อมูลการจองของนักท่องเที่ยวที่มีอยู่เดิมจะไม่ถูกเขียนทับ)
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#F9F6EB] border border-[#518E45]/45 text-xs font-semibold text-[#20372F] rounded-lg hover:bg-[#518E45]/10 cursor-pointer">
+                  <Upload className="w-4 h-4 text-[#518E45]" />
+                  <span>เลือกไฟล์สำรองข้อมูล (.json)</span>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={(e) => void handleSelectRestoreFile(e)}
+                    className="hidden"
+                  />
+                </label>
+
+                {pendingRestoreBackup && (
+                  <button
+                    type="button"
+                    onClick={handleConfirmRestoreBackup}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#518E45] text-white text-xs font-semibold rounded-lg hover:bg-[#20372F] transition-colors"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>ยืนยันกู้คืนไฟล์ "{pendingRestoreBackup.fileName}" ลงฐานข้อมูล</span>
+                  </button>
+                )}
+              </div>
+
+              {restoreFileError && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                  <span>{restoreFileError}</span>
+                </div>
+              )}
+
+              {pendingRestoreBackup && (
+                <div className="p-4 rounded-xl bg-[#F9F6EB] border border-[#518E45]/35 space-y-2 text-xs">
+                  <p className="font-semibold text-[#20372F]">
+                    ตรวจสอบข้อมูลในไฟล์สำรอง: {pendingRestoreBackup.fileName}
+                  </p>
+                  <p className="text-[11px] text-[#20372F]/75">
+                    ส่งออกเมื่อ {new Date(pendingRestoreBackup.snapshot.exportedAt).toLocaleString('th-TH')} โดย{' '}
+                    {pendingRestoreBackup.snapshot.exportedBy}
+                  </p>
+                  <div className="flex flex-wrap gap-3 text-[11px] text-[#20372F] font-medium pt-1">
+                    <span>เส้นทาง {pendingRestoreBackup.snapshot.data.trails.length}</span>
+                    <span>· บทเรียน {pendingRestoreBackup.snapshot.data.modules.length}</span>
+                    <span>· คู่มือ {pendingRestoreBackup.snapshot.data.handbookItems.length}</span>
+                    <span>· ข้อสอบ {pendingRestoreBackup.snapshot.data.quizQuestions.length}</span>
+                    <span>· สารานุกรม {pendingRestoreBackup.snapshot.data.ecologyEntries.length}</span>
+                    <span>· คลังภาพ {pendingRestoreBackup.snapshot.data.galleryPhotos.length}</span>
+                    <span>· รายชื่อผู้จองในไฟล์ {pendingRestoreBackup.snapshot.data.bookings.length}</span>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
