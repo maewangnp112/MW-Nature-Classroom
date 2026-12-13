@@ -23,6 +23,7 @@ import {
 import {
   buildYouTubeEmbedUrl,
   extractYouTubeVideoId,
+  formatLocalDateIso,
   type LearningModule,
   type QuizQuestion,
 } from '../types/park';
@@ -75,7 +76,7 @@ export const ClassroomLearningPage: React.FC<Props> = ({
 
   const certificateId = useMemo(
     () =>
-      `MW-CERT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random()
+      `MW-CERT-${formatLocalDateIso().replace(/-/g, '')}-${Math.random()
         .toString(36)
         .slice(2, 6)
         .toUpperCase()}`,

@@ -54,6 +54,12 @@ export const TIME_SLOTS = [
   '13:00 น. (เส้นทางศึกษาธรรมชาติระยะสั้น)',
 ];
 
+export const DEFAULT_TIME_SLOT_QUOTAS: Record<string, number> = {
+  '08:00 น. (แนะนำ)': 15,
+  '09:00 น.': 10,
+  '13:00 น. (เส้นทางศึกษาธรรมชาติระยะสั้น)': 5,
+};
+
 export const VEHICLE_TYPE_OPTIONS = [
   'รถยนต์ส่วนบุคคล (4 ล้อ)',
   'รถกระบะ / SUV',
@@ -72,6 +78,7 @@ export const DEFAULT_BOOKING_SCHEDULE: BookingSchedule = {
   maxDate: '',
   note: '',
   timeSlots: TIME_SLOTS,
+  timeSlotQuotas: DEFAULT_TIME_SLOT_QUOTAS,
   parkOpenHoursText: 'เปิดบริการทุกวัน 08:00 – 16:30 น.',
   annualClosureEnabled: true,
   annualClosureMonths: [3, 4],
@@ -538,25 +545,54 @@ export const PARK_FEE_RATES = {
     { category: 'รถจักรยาน', rateText: 'เข้าฟรี (ไม่เสียค่าบริการ)', numericBath: 0 },
     { category: 'รถจักรยานยนต์', rateText: '20 บาท / คัน', numericBath: 20 },
     { category: 'รถยนต์ 4 ล้อ (รถเก๋ง / รถกระบะ / รถตู้)', rateText: '30 บาท / คัน', numericBath: 30 },
-    { category: 'รถยนต์ 6 ล้อ', rateText: '100 บาท / คัน', numericBath: 100 },
-    { category: 'รถยนต์มากกว่า 6 ล้อ (ไม่เกิน 10 ล้อ)', rateText: '200 บาท / คัน', numericBath: 200 },
   ],
   otherFees: [
     {
+      id: 'classroom-booking',
       category: 'การจองเดินป่าและเข้าชมห้องเรียนรู้ “ฅนเดินป่า”',
       rateText: 'ฟรี (ไม่มีค่าธรรมเนียมจองเพิ่ม)',
       note: 'ชำระเฉพาะค่าบริการเข้าอุทยานฯ ณ ด่านเก็บค่าบริการในวันเดินทาง',
     },
     {
+      id: 'campsite-pitch',
       category: 'ค่าตอบแทนสถานที่กางเต็นท์ (นำเต็นท์มาเอง)',
       rateText: '30 บาท / คน / คืน',
       note: 'สำหรับนักท่องเที่ยวที่พักค้างแรมในลานกางเต็นท์ที่อุทยานฯ จัดไว้',
     },
     {
+      id: 'park-guide',
       category: 'เจ้าหน้าที่นำทาง / วิทยากรสื่อความหมายธรรมชาติ',
       rateText: 'ติดต่อสอบถาม ณ ศูนย์บริการฯ',
       note: 'สอบถามรายละเอียดเพิ่มเติมได้ที่ 053 106 759 ในเวลาราชการ',
     },
   ],
+  campingRentalFees: [
+    {
+      id: 'dome-tent-3',
+      category: 'เต็นท์โดม 3 บุคคล',
+      rateText: '225 บาท / หลัง / คืน',
+      numericBath: 225,
+    },
+    {
+      id: 'sleeping-bag',
+      category: 'ถุงนอน',
+      rateText: '30 บาท / ผืน / คืน',
+      numericBath: 30,
+    },
+    {
+      id: 'sleeping-pad',
+      category: 'แผ่นรองนอน',
+      rateText: '20 บาท / แผ่น / คืน',
+      numericBath: 20,
+    },
+    {
+      id: 'pillow',
+      category: 'หมอน',
+      rateText: '10 บาท / ใบ / คืน',
+      numericBath: 10,
+    },
+  ],
+  campingRentalNote:
+    'อุปกรณ์การกางเต็นท์ไม่สามารถจองล่วงหน้าได้ ให้มาติดต่อเจ้าหน้าที่ ณ วันที่จะเข้าพักเท่านั้น',
 };
 

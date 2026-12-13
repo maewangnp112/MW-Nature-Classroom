@@ -69,6 +69,7 @@ import {
 import {
   extractYouTubeVideoId,
   formatAnnualClosureSummary,
+  formatLocalDateIso,
   isSafeHttpUrl,
   isTrailWalkInNoBooking,
   sanitizeId,
@@ -190,10 +191,10 @@ export const StaffPortalSection: React.FC<Props> = ({
   const [loadingBookings, setLoadingBookings] = useState(false);
 
   const [dateFilter, setDateFilter] = useState<string>(
-    new Date().toISOString().slice(0, 10)
+    formatLocalDateIso()
   );
   const [officerMonth, setOfficerMonth] = useState<string>(
-    new Date().toISOString().slice(0, 7)
+    formatLocalDateIso().slice(0, 7)
   );
   const [monthlyBookings, setMonthlyBookings] = useState<Booking[]>([]);
   const [loadingMonthBookings, setLoadingMonthBookings] = useState(false);
@@ -550,7 +551,7 @@ export const StaffPortalSection: React.FC<Props> = ({
 
   const handleSyncCalendar = () => {
     const targetDate = showAllDates
-      ? new Date().toISOString().slice(0, 10)
+      ? formatLocalDateIso()
       : dateFilter;
     setConfirmState({
       title: 'บันทึกตารางเดินป่าลง Google Calendar',
@@ -1335,7 +1336,7 @@ export const StaffPortalSection: React.FC<Props> = ({
               </div>
 
               {/* Persistent Google Sheet Full System Backup Bar */}
-              <div className="pt-3 border-t border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F9F6EB]/80 rounded-xl p-3.5 border border-[#518E45]/25">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F9F6EB]/80 rounded-xl p-3.5 border border-[#518E45]/25">
                 <div className="space-y-0.5 text-xs">
                   <p className="font-semibold text-[#20372F] flex items-center gap-1.5">
                     <FileSpreadsheet className="w-4 h-4 text-[#518E45]" />
@@ -3972,6 +3973,7 @@ export const StaffPortalSection: React.FC<Props> = ({
         booking={editingBooking}
         trails={trails}
         timeSlots={bookingSchedule.timeSlots}
+        timeSlotQuotas={bookingSchedule.timeSlotQuotas}
         isOfficer
         onClose={() => setEditingBooking(null)}
         onSaved={async (updated) => {

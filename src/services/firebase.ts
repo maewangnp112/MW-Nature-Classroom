@@ -96,7 +96,7 @@ export function handleFirestoreError(
 
 export async function testFirestoreConnection(): Promise<boolean> {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await getDocFromServer(doc(db, 'bookingSettings', 'global'));
     return true;
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {

@@ -4,7 +4,7 @@
   --font-display: "Anuphan", "Noto Sans Thai", system-ui, sans-serif;
   --font-serif: "Anuphan", "Noto Sans Thai", system-ui, sans-serif;
   --font-sans: "Noto Sans Thai", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", monospace;
+  --font-mono: "IBM Plex Mono", "Noto Sans Thai", monospace;
 
   --color-sun-gold: #F1CA30;
   --color-park-green: #518E45;

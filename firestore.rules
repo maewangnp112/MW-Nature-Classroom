@@ -133,10 +133,14 @@ service cloud.firestore {
 
     function isValidDailyQuota(data) {
       return data.keys().hasAll(['trailId', 'date', 'bookedCount', 'updatedAt']) &&
-        data.keys().hasOnly(['trailId', 'date', 'bookedCount', 'updatedAt']) &&
+        data.keys().hasOnly(['trailId', 'date', 'bookedCount', 'slotBookedCounts', 'updatedAt']) &&
         isValidId(data.trailId) &&
         data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
         data.bookedCount is number && data.bookedCount >= 0 && data.bookedCount <= 500 &&
+        (!('slotBookedCounts' in data) || (
+          data.slotBookedCounts is map &&
+          data.slotBookedCounts.size() <= 20
+        )) &&
         data.updatedAt is timestamp;
     }
 
@@ -226,7 +230,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'mode', 'openDates', 'closedDates', 'minDate', 'maxDate', 'note',
-          'timeSlots', 'parkOpenHoursText', 'annualClosureEnabled', 'annualClosureMonths', 'annualClosureNote',
+          'timeSlots', 'timeSlotQuotas', 'parkOpenHoursText', 'annualClosureEnabled', 'annualClosureMonths', 'annualClosureNote',
           'updatedAt', 'updatedBy'
         ]) &&
         isValidId(data.id) &&
@@ -243,6 +247,10 @@ service cloud.firestore {
           data.timeSlots[0] is string &&
           data.timeSlots[0].size() >= 1 &&
           data.timeSlots[0].size() <= 60
+        )) &&
+        (!('timeSlotQuotas' in data) || (
+          data.timeSlotQuotas is map &&
+          data.timeSlotQuotas.size() <= 20
         )) &&
         (!('parkOpenHoursText' in data) || (data.parkOpenHoursText is string && data.parkOpenHoursText.size() <= 200)) &&
         (!('annualClosureEnabled' in data) || data.annualClosureEnabled is bool) &&
@@ -410,7 +418,7 @@ service cloud.firestore {
         incoming().trailId == existing().trailId &&
         incoming().date == existing().date &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['bookedCount', 'updatedAt']) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['bookedCount', 'slotBookedCounts', 'updatedAt']) &&
         (isAdmin() || (
           incoming().bookedCount >= 0 &&
           incoming().bookedCount <= existing().bookedCount + 15

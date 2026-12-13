@@ -24,12 +24,14 @@ import {
 import {
   clearLegacyGuestBookingStorage,
   createTrekBooking,
-  fetchDailyQuota,
+  fetchDailyQuotaDetail,
   fetchMonthlyQuotas,
 } from '../services/parkFirestore';
 import {
   formatAnnualClosureSummary,
+  formatLocalDateIso,
   getDateAvailabilityStatus,
+  getTimeSlotCapacity,
   isTrailWalkInNoBooking,
   type Booking,
   type BookingRulesConfig,
@@ -138,7 +140,7 @@ export const BookingSection: React.FC<Props> = ({
   }, [bookableTrails, selectedTrailId, onChangeTrailId]);
 
   const [calendarMonth, setCalendarMonth] = useState<string>(() =>
-    (selectedDate || new Date().toISOString().slice(0, 10)).slice(0, 7)
+    (selectedDate || formatLocalDateIso()).slice(0, 7)
   );
   const [monthlyQuotas, setMonthlyQuotas] = useState<Record<string, number>>(
     {}
@@ -158,6 +160,9 @@ export const BookingSection: React.FC<Props> = ({
   ]);
 
   const [bookedCount, setBookedCount] = useState(0);
+  const [slotBookedCounts, setSlotBookedCounts] = useState<
+    Record<string, number>
+  >({});
   const [submitting, setSubmitting] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -187,12 +192,18 @@ export const BookingSection: React.FC<Props> = ({
   useEffect(() => {
     if (!selectedTrail || !selectedDate) return;
     let active = true;
-    fetchDailyQuota(selectedTrail.id, selectedDate)
-      .then((count) => {
-        if (active) setBookedCount(count);
+    fetchDailyQuotaDetail(selectedTrail.id, selectedDate)
+      .then((detail) => {
+        if (active) {
+          setBookedCount(detail.bookedCount);
+          setSlotBookedCounts(detail.slotBookedCounts);
+        }
       })
       .catch(() => {
-        if (active) setBookedCount(0);
+        if (active) {
+          setBookedCount(0);
+          setSlotBookedCounts({});
+        }
       });
     return () => {
       active = false;
@@ -218,12 +229,7 @@ export const BookingSection: React.FC<Props> = ({
     };
   }, [selectedTrail?.id, calendarMonth]);
 
-  const todayIso = (() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-      d.getDate()
-    ).padStart(2, '0')}`;
-  })();
+  const todayIso = formatLocalDateIso();
 
   const selectedDateStatus = getDateAvailabilityStatus(
     selectedDate,
@@ -236,7 +242,21 @@ export const BookingSection: React.FC<Props> = ({
     ? Math.max(0, selectedTrail.maxDailyQuota - bookedCount)
     : 0;
 
-  const maxAllowedParticipants = Math.min(15, Math.max(1, remainingSlots));
+  const selectedSlotMaxQuota = getTimeSlotCapacity(
+    bookingSchedule,
+    timeSlot,
+    selectedTrail
+  );
+  const selectedSlotBookedCount = slotBookedCounts[timeSlot] || 0;
+  const selectedSlotRemaining = Math.min(
+    remainingSlots,
+    Math.max(0, selectedSlotMaxQuota - selectedSlotBookedCount)
+  );
+
+  const maxAllowedParticipants = Math.min(
+    15,
+    Math.max(1, selectedSlotRemaining)
+  );
 
   const handleParticipantChange = (
     idx: number,
@@ -272,8 +292,8 @@ export const BookingSection: React.FC<Props> = ({
     }
     if (participants.length >= maxAllowedParticipants) {
       setParticipantWarning(
-        remainingSlots < 15
-          ? `ไม่สามารถเพิ่มได้อีก เนื่องจากโควตาคงเหลือวันที่ ${selectedDate} รับได้สูงสุด ${remainingSlots} ท่าน`
+        selectedSlotRemaining < 15
+          ? `ไม่สามารถเพิ่มได้อีก เนื่องจากรอบเวลา "${timeSlot}" วันที่ ${selectedDate} เหลือที่นั่งสูงสุด ${selectedSlotRemaining} ท่าน`
           : 'สามารถเพิ่มรายชื่อได้สูงสุด 15 ท่านต่อ 1 รายการจอง'
       );
       return;
@@ -331,9 +351,9 @@ export const BookingSection: React.FC<Props> = ({
       }
     }
 
-    if (participants.length > remainingSlots) {
+    if (participants.length > selectedSlotRemaining) {
       setErrorMsg(
-        `โควตาวันที่ ${selectedDate} เหลือไม่เพียงพอ (เหลือ ${remainingSlots} ที่นั่ง) กรุณาลดจำนวนผู้ร่วมเดินทางหรือเลือกวันอื่น`
+        `รอบเวลา "${timeSlot}" วันที่ ${selectedDate} เหลือไม่เพียงพอ (เหลือ ${selectedSlotRemaining} ที่นั่ง) กรุณาลดจำนวนผู้ร่วมเดินทาง เลือกรอบเวลาอื่น หรือเลือกวันอื่น`
       );
       return;
     }
@@ -352,6 +372,11 @@ export const BookingSection: React.FC<Props> = ({
       });
 
       setBookedCount((prev) => prev + created.participantCount);
+      setSlotBookedCounts((prev) => ({
+        ...prev,
+        [created.timeSlot]:
+          (prev[created.timeSlot] || 0) + created.participantCount,
+      }));
       setMonthlyQuotas((prev) => ({
         ...prev,
         [selectedDate]: (prev[selectedDate] || 0) + created.participantCount,
@@ -451,7 +476,7 @@ export const BookingSection: React.FC<Props> = ({
                         {t.startPointLabel
                           ? `เริ่ม ${t.startPointLabel} · `
                           : ''}
-                        รับ {t.maxDailyQuota} คน/รอบ
+                        รับ {t.maxDailyQuota} คน/วัน
                       </span>
                     </button>
                   );
@@ -614,7 +639,7 @@ export const BookingSection: React.FC<Props> = ({
                         <input
                           type="date"
                           required
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={todayIso}
                           value={selectedDate}
                           onChange={(e) =>
                             handleSelectCalendarDate(e.target.value)
@@ -625,7 +650,7 @@ export const BookingSection: React.FC<Props> = ({
 
                       <div>
                         <label className="block text-xs font-semibold text-[#20372F] mb-1.5">
-                          รอบเวลาออกเดิน
+                          รอบเวลาออกเดิน (แสดงจำนวนรับแต่ละรอบ)
                         </label>
                         <select
                           value={timeSlot}
@@ -635,12 +660,36 @@ export const BookingSection: React.FC<Props> = ({
                           }}
                           className="w-full px-3.5 py-2.5 bg-[#F9F6EB] border border-[#518E45]/45 rounded-lg text-sm focus:outline-none focus:border-[#20372F]"
                         >
-                          {availableTimeSlots.map((slot) => (
-                            <option key={slot} value={slot}>
-                              {slot}
-                            </option>
-                          ))}
+                          {availableTimeSlots.map((slot) => {
+                            const cap = getTimeSlotCapacity(
+                              bookingSchedule,
+                              slot,
+                              selectedTrail
+                            );
+                            const used = slotBookedCounts[slot] || 0;
+                            const leftInRound = Math.min(
+                              remainingSlots,
+                              Math.max(0, cap - used)
+                            );
+                            return (
+                              <option key={slot} value={slot}>
+                                {slot} — รับ {cap} คน (เหลือ {leftInRound} ที่นั่ง)
+                              </option>
+                            );
+                          })}
                         </select>
+                        <p className="mt-1.5 text-[11px] font-mono tabular-nums text-[#20372F]/80">
+                          รอบที่เลือก: รับสูงสุด {selectedSlotMaxQuota} คน · ว่างคงเหลือ{' '}
+                          <strong
+                            className={
+                              selectedSlotRemaining > 0
+                                ? 'text-[#518E45]'
+                                : 'text-red-700'
+                            }
+                          >
+                            {selectedSlotRemaining} ที่นั่ง
+                          </strong>
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -974,7 +1023,8 @@ export const BookingSection: React.FC<Props> = ({
                       type="submit"
                       disabled={
                         submitting ||
-                        remainingSlots <= 0 ||
+                        selectedSlotRemaining <= 0 ||
+                        participants.length > selectedSlotRemaining ||
                         !isSelectedDateOpen
                       }
                       className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#20372F] text-[#F1CA30] text-sm font-semibold hover:bg-[#518E45] hover:text-white transition-colors disabled:opacity-50"
@@ -1009,12 +1059,12 @@ export const BookingSection: React.FC<Props> = ({
                     </span>
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                        remainingSlots > 0
+                        selectedSlotRemaining > 0
                           ? 'bg-[#518E45] text-white'
                           : 'bg-red-900 text-red-100'
                       }`}
                     >
-                      {remainingSlots > 0 ? 'ว่างเปิดจอง' : 'เต็มแล้ว'}
+                      {selectedSlotRemaining > 0 ? 'ว่างเปิดจอง' : 'รอบนี้เต็มแล้ว'}
                     </span>
                   </div>
 
@@ -1054,9 +1104,17 @@ export const BookingSection: React.FC<Props> = ({
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-[#F9F6EB]/85">
-                        ที่นั่งว่างคงเหลือ
+                        ที่นั่งว่างในรอบนี้
                       </span>
                       <span className="font-mono text-[#F1CA30] font-semibold tabular-nums">
+                        {selectedSlotRemaining} / {selectedSlotMaxQuota} คน
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[#F9F6EB]/85">
+                        โควตาคงเหลือทั้งวัน
+                      </span>
+                      <span className="font-mono text-white/90 tabular-nums">
                         {remainingSlots} / {selectedTrail.maxDailyQuota} คน
                       </span>
                     </div>

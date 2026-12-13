@@ -13,12 +13,19 @@ import {
   RotateCcw,
   Trash2,
   Unlock,
+  Users,
 } from 'lucide-react';
-import { DEFAULT_BOOKING_SCHEDULE, TIME_SLOTS } from '../data/defaultParkData';
+import {
+  DEFAULT_BOOKING_SCHEDULE,
+  DEFAULT_TIME_SLOT_QUOTAS,
+  TIME_SLOTS,
+} from '../data/defaultParkData';
 import { saveBookingScheduleOfficer } from '../services/parkFirestore';
 import {
+  DEFAULT_TIME_SLOT_CAPACITY,
   formatAnnualClosureSummary,
   getDateAvailabilityStatus,
+  getTimeSlotCapacity,
   THAI_MONTH_FULL_NAMES,
   type BookingSchedule,
   type BookingScheduleMode,
@@ -84,6 +91,19 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
       ? schedule.timeSlots
       : [...TIME_SLOTS]
   );
+  const [timeSlotQuotas, setTimeSlotQuotas] = useState<Record<string, number>>(
+    () => {
+      const slots =
+        schedule.timeSlots && schedule.timeSlots.length > 0
+          ? schedule.timeSlots
+          : TIME_SLOTS;
+      const map: Record<string, number> = {};
+      for (const s of slots) {
+        map[s] = getTimeSlotCapacity(schedule, s);
+      }
+      return map;
+    }
+  );
   const [parkOpenHoursText, setParkOpenHoursText] = useState<string>(
     schedule.parkOpenHoursText ||
       DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText ||
@@ -103,6 +123,9 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
       : DEFAULT_BOOKING_SCHEDULE.annualClosureNote || ''
   );
   const [newTimeSlot, setNewTimeSlot] = useState('');
+  const [newTimeSlotQuota, setNewTimeSlotQuota] = useState<number>(
+    DEFAULT_TIME_SLOT_CAPACITY
+  );
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{
     type: 'success' | 'error';
@@ -116,11 +139,16 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
     setMinDate(schedule.minDate || '');
     setMaxDate(schedule.maxDate || '');
     setNote(schedule.note || '');
-    setTimeSlots(
+    const nextSlots =
       schedule.timeSlots && schedule.timeSlots.length > 0
         ? schedule.timeSlots
-        : [...TIME_SLOTS]
-    );
+        : [...TIME_SLOTS];
+    setTimeSlots(nextSlots);
+    const nextQuotaMap: Record<string, number> = {};
+    for (const s of nextSlots) {
+      nextQuotaMap[s] = getTimeSlotCapacity(schedule, s);
+    }
+    setTimeSlotQuotas(nextQuotaMap);
     setParkOpenHoursText(
       schedule.parkOpenHoursText ||
         DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText ||
@@ -149,6 +177,7 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
       maxDate,
       note,
       timeSlots,
+      timeSlotQuotas,
       parkOpenHoursText,
       annualClosureEnabled,
       annualClosureMonths,
@@ -162,6 +191,7 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
       maxDate,
       note,
       timeSlots,
+      timeSlotQuotas,
       parkOpenHoursText,
       annualClosureEnabled,
       annualClosureMonths,
@@ -249,7 +279,7 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
     }
   };
 
-  const handleAddTimeSlot = (value?: string) => {
+  const handleAddTimeSlot = (value?: string, presetCapacity?: number) => {
     const clean = (value ?? newTimeSlot).trim().slice(0, 60);
     if (!clean) return;
     if (timeSlots.includes(clean)) {
@@ -266,15 +296,43 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
       });
       return;
     }
+    const rawCap = presetCapacity ?? newTimeSlotQuota;
+    const clampedCap = Math.min(500, Math.max(1, Math.round(Number(rawCap) || DEFAULT_TIME_SLOT_CAPACITY)));
     setStatusMsg(null);
     setTimeSlots((prev) => [...prev, clean]);
-    if (!value) setNewTimeSlot('');
+    setTimeSlotQuotas((prev) => ({
+      ...prev,
+      [clean]: clampedCap,
+    }));
+    if (!value) {
+      setNewTimeSlot('');
+      setNewTimeSlotQuota(DEFAULT_TIME_SLOT_CAPACITY);
+    }
   };
 
   const handleUpdateTimeSlot = (idx: number, val: string) => {
+    const oldSlot = timeSlots[idx];
+    const nextSlot = val.slice(0, 60);
     setTimeSlots((prev) =>
-      prev.map((item, i) => (i === idx ? val.slice(0, 60) : item))
+      prev.map((item, i) => (i === idx ? nextSlot : item))
     );
+    if (oldSlot !== nextSlot) {
+      setTimeSlotQuotas((prev) => {
+        const cap = prev[oldSlot] ?? DEFAULT_TIME_SLOT_CAPACITY;
+        const next = { ...prev };
+        delete next[oldSlot];
+        next[nextSlot] = cap;
+        return next;
+      });
+    }
+  };
+
+  const handleUpdateTimeSlotQuota = (slot: string, rawVal: number) => {
+    const clamped = Math.min(500, Math.max(1, Math.round(Number(rawVal) || 1)));
+    setTimeSlotQuotas((prev) => ({
+      ...prev,
+      [slot]: clamped,
+    }));
   };
 
   const handleMoveTimeSlot = (idx: number, direction: -1 | 1) => {
@@ -296,8 +354,14 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
       });
       return;
     }
+    const removedSlot = timeSlots[idx];
     setStatusMsg(null);
     setTimeSlots((prev) => prev.filter((_, i) => i !== idx));
+    setTimeSlotQuotas((prev) => {
+      const next = { ...prev };
+      delete next[removedSlot];
+      return next;
+    });
   };
 
   const handleSave = async () => {
@@ -312,6 +376,17 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
       return;
     }
 
+    const cleanQuotas: Record<string, number> = {};
+    for (const slot of validSlots) {
+      const matchingKey = Object.keys(timeSlotQuotas).find(
+        (k) => k.trim().slice(0, 60) === slot
+      );
+      const val = matchingKey
+        ? timeSlotQuotas[matchingKey]
+        : DEFAULT_TIME_SLOT_QUOTAS[slot] ?? DEFAULT_TIME_SLOT_CAPACITY;
+      cleanQuotas[slot] = Math.min(500, Math.max(1, Math.round(Number(val) || DEFAULT_TIME_SLOT_CAPACITY)));
+    }
+
     setSaving(true);
     setStatusMsg(null);
     try {
@@ -324,6 +399,7 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
           maxDate,
           note,
           timeSlots: validSlots,
+          timeSlotQuotas: cleanQuotas,
           parkOpenHoursText:
             parkOpenHoursText.trim() ||
             DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText ||
@@ -335,10 +411,11 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
         officerUid
       );
       setTimeSlots(saved.timeSlots || validSlots);
+      setTimeSlotQuotas(saved.timeSlotQuotas || cleanQuotas);
       await onSaved(saved);
       setStatusMsg({
         type: 'success',
-        text: 'บันทึกเวลาเปิดบริการ กำหนดปิดฟื้นฟูประจำปี และปฏิทินการจองเรียบร้อยแล้ว ข้อมูลหน้าเว็บอัปเดตทันที',
+        text: 'บันทึกเวลาเปิดบริการ จำนวนคนแต่ละรอบเวลา กำหนดปิดฟื้นฟูประจำปี และปฏิทินการจองเรียบร้อยแล้ว',
       });
     } catch (err) {
       setStatusMsg({
@@ -655,16 +732,19 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
             <Clock className="w-4 h-4 text-[#518E45]" />
             <div>
               <h4 className="font-display font-bold text-sm sm:text-base text-[#20372F]">
-                กำหนดช่วงเวลาของการเดินป่า (รอบเวลาออกเดิน)
+                กำหนดช่วงเวลาของการเดินป่า &amp; จำนวนคนต่อรอบ
               </h4>
               <p className="text-[11px] text-[#20372F]/75">
-                เพิ่ม แก้ไข หรือจัดลำดับรอบเวลาที่จะให้นักท่องเที่ยวเลือกในหน้าจองและหน้าแก้ไขใบจอง (สูงสุด 20 รอบ)
+                เพิ่ม แก้ไข จัดลำดับรอบเวลา และกำหนดจำนวนนักท่องเที่ยวสูงสุดที่รับได้ในแต่ละรอบ (ไม่เท่ากันในแต่ละรอบได้ สูงสุด 20 รอบ)
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => setTimeSlots([...TIME_SLOTS])}
+            onClick={() => {
+              setTimeSlots([...TIME_SLOTS]);
+              setTimeSlotQuotas({ ...DEFAULT_TIME_SLOT_QUOTAS });
+            }}
             className="text-[11px] text-[#518E45] hover:underline font-medium"
           >
             คืนค่าช่วงเวลาเริ่มต้น
@@ -672,53 +752,83 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
         </div>
 
         <div className="space-y-2">
-          {timeSlots.map((slot, idx) => (
-            <div
-              key={idx}
-              className="flex items-center gap-2 bg-[#F9F6EB] p-2.5 rounded-lg border border-[#518E45]/25"
-            >
-              <span className="font-mono text-xs font-bold text-[#518E45] w-14 shrink-0 text-center tabular-nums">
-                รอบที่ {idx + 1}
-              </span>
-              <input
-                type="text"
-                maxLength={60}
-                value={slot}
-                onChange={(e) => handleUpdateTimeSlot(idx, e.target.value)}
-                placeholder="เช่น 08:00 น. (รอบเช้า - แนะนำ)"
-                className="flex-1 px-3 py-1.5 bg-white border border-[#518E45]/40 rounded-md text-xs text-[#20372F] focus:outline-none focus:border-[#20372F]"
-              />
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  disabled={idx === 0}
-                  onClick={() => handleMoveTimeSlot(idx, -1)}
-                  className="p-1.5 bg-white border border-[#518E45]/30 rounded-md text-[#20372F] hover:bg-[#F1CA30]/30 disabled:opacity-35"
-                  aria-label="เลื่อนขึ้น"
-                >
-                  <ArrowUp className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={idx === timeSlots.length - 1}
-                  onClick={() => handleMoveTimeSlot(idx, 1)}
-                  className="p-1.5 bg-white border border-[#518E45]/30 rounded-md text-[#20372F] hover:bg-[#F1CA30]/30 disabled:opacity-35"
-                  aria-label="เลื่อนลง"
-                >
-                  <ArrowDown className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={timeSlots.length <= 1}
-                  onClick={() => handleRemoveTimeSlot(idx)}
-                  className="p-1.5 bg-white border border-[#518E45]/30 rounded-md text-red-700 hover:bg-red-50 disabled:opacity-35"
-                  aria-label="ลบช่วงเวลานี้"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+          {timeSlots.map((slot, idx) => {
+            const slotQuotaVal =
+              timeSlotQuotas[slot] ??
+              DEFAULT_TIME_SLOT_QUOTAS[slot] ??
+              DEFAULT_TIME_SLOT_CAPACITY;
+            return (
+              <div
+                key={idx}
+                className="flex flex-col sm:flex-row sm:items-center gap-2 bg-[#F9F6EB] p-2.5 rounded-lg border border-[#518E45]/25"
+              >
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <span className="font-mono text-xs font-bold text-[#518E45] w-14 shrink-0 text-center tabular-nums">
+                    รอบที่ {idx + 1}
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={slot}
+                    onChange={(e) => handleUpdateTimeSlot(idx, e.target.value)}
+                    placeholder="เช่น 08:00 น. (รอบเช้า - แนะนำ)"
+                    className="flex-1 min-w-0 px-3 py-1.5 bg-white border border-[#518E45]/40 rounded-md text-xs text-[#20372F] focus:outline-none focus:border-[#20372F]"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pl-14 sm:pl-0">
+                  <label className="inline-flex items-center gap-1.5 bg-white border border-[#518E45]/40 rounded-md px-2.5 py-1 text-xs text-[#20372F]">
+                    <Users className="w-3.5 h-3.5 text-[#518E45] shrink-0" />
+                    <span className="text-[11px] text-[#20372F]/80 whitespace-nowrap">
+                      รับได้:
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={slotQuotaVal}
+                      onChange={(e) =>
+                        handleUpdateTimeSlotQuota(slot, Number(e.target.value))
+                      }
+                      aria-label={`จำนวนคนสูงสุดสำหรับ ${slot || `รอบที่ ${idx + 1}`}`}
+                      className="w-14 px-1.5 py-0.5 bg-[#F9F6EB] border border-[#518E45]/30 rounded text-xs font-mono font-bold text-center tabular-nums text-[#20372F] focus:outline-none focus:border-[#20372F]"
+                    />
+                    <span className="text-[11px] text-[#20372F]/80">คน</span>
+                  </label>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleMoveTimeSlot(idx, -1)}
+                      className="p-1.5 bg-white border border-[#518E45]/30 rounded-md text-[#20372F] hover:bg-[#F1CA30]/30 disabled:opacity-35"
+                      aria-label="เลื่อนขึ้น"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === timeSlots.length - 1}
+                      onClick={() => handleMoveTimeSlot(idx, 1)}
+                      className="p-1.5 bg-white border border-[#518E45]/30 rounded-md text-[#20372F] hover:bg-[#F1CA30]/30 disabled:opacity-35"
+                      aria-label="เลื่อนลง"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={timeSlots.length <= 1}
+                      onClick={() => handleRemoveTimeSlot(idx)}
+                      className="p-1.5 bg-white border border-[#518E45]/30 rounded-md text-red-700 hover:bg-red-50 disabled:opacity-35"
+                      aria-label="ลบช่วงเวลานี้"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2 pt-1">
@@ -736,6 +846,23 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
             placeholder="เพิ่มช่วงเวลาใหม่ เช่น 07:30 น. (รอบเช้าตรู่) หรือ 10:00 น. – 14:00 น."
             className="flex-1 px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-xs focus:outline-none focus:border-[#20372F]"
           />
+          <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-xs text-[#20372F] shrink-0">
+            <Users className="w-3.5 h-3.5 text-[#518E45]" />
+            <span className="whitespace-nowrap">จำนวนรับ:</span>
+            <input
+              type="number"
+              min={1}
+              max={500}
+              value={newTimeSlotQuota}
+              onChange={(e) =>
+                setNewTimeSlotQuota(
+                  Math.min(500, Math.max(1, Math.round(Number(e.target.value) || 1)))
+                )
+              }
+              className="w-16 px-2 py-1 bg-white border border-[#518E45]/35 rounded text-xs font-mono font-bold text-center tabular-nums"
+            />
+            <span>คน</span>
+          </label>
           <button
             type="button"
             onClick={() => handleAddTimeSlot()}
@@ -747,24 +874,42 @@ export const ScheduleManagerPanel: React.FC<Props> = ({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#20372F]/75">
-          <span>เพิ่มด่วน:</span>
-          {[
-            '07:30 น. (รอบเช้าตรู่)',
-            '10:00 น.',
-            '13:30 น. (รอบบ่าย)',
-            '14:30 น. (เส้นทางสั้น)',
-          ].map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              disabled={timeSlots.includes(preset)}
-              onClick={() => handleAddTimeSlot(preset)}
-              className="px-2.5 py-1 rounded-md bg-[#F9F6EB] border border-[#518E45]/30 text-[#20372F] hover:bg-[#F1CA30]/30 disabled:opacity-40"
-            >
-              + {preset}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#20372F]/75">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span>เพิ่มด่วน:</span>
+            {[
+              { label: '07:30 น. (รอบเช้าตรู่)', quota: 15 },
+              { label: '10:00 น.', quota: 12 },
+              { label: '13:30 น. (รอบบ่าย)', quota: 10 },
+              { label: '14:30 น. (เส้นทางสั้น)', quota: 10 },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                disabled={timeSlots.includes(preset.label)}
+                onClick={() => handleAddTimeSlot(preset.label, preset.quota)}
+                className="px-2.5 py-1 rounded-md bg-[#F9F6EB] border border-[#518E45]/30 text-[#20372F] hover:bg-[#F1CA30]/30 disabled:opacity-40"
+              >
+                + {preset.label} ({preset.quota} คน)
+              </button>
+            ))}
+          </div>
+          <span className="font-mono tabular-nums text-[#20372F]/80">
+            รวมรับได้ทุกช่วงเวลา:{' '}
+            <strong>
+              {timeSlots
+                .reduce(
+                  (sum, s) =>
+                    sum +
+                    (timeSlotQuotas[s] ??
+                      DEFAULT_TIME_SLOT_QUOTAS[s] ??
+                      DEFAULT_TIME_SLOT_CAPACITY),
+                  0
+                )
+                .toLocaleString()}{' '}
+              คน/วัน
+            </strong>
+          </span>
         </div>
       </div>
 

@@ -59,6 +59,7 @@ export interface DailyQuota {
   trailId: string;
   date: string;
   bookedCount: number;
+  slotBookedCounts?: Record<string, number>;
   updatedAt?: unknown;
 }
 
@@ -176,12 +177,34 @@ export interface BookingSchedule {
   maxDate?: string;
   note?: string;
   timeSlots?: string[];
+  timeSlotQuotas?: Record<string, number>;
   parkOpenHoursText?: string;
   annualClosureEnabled?: boolean;
   annualClosureMonths?: number[];
   annualClosureNote?: string;
   updatedAt?: unknown;
   updatedBy?: string;
+}
+
+export const DEFAULT_TIME_SLOT_CAPACITY = 15;
+
+export function getTimeSlotCapacity(
+  schedule: BookingSchedule | null | undefined,
+  slot: string,
+  trail?: Trail | null
+): number {
+  const cleanSlot = (slot || '').trim();
+  const configured =
+    cleanSlot && schedule?.timeSlotQuotas
+      ? schedule.timeSlotQuotas[cleanSlot]
+      : undefined;
+  if (typeof configured === 'number' && Number.isFinite(configured) && configured >= 1) {
+    return Math.min(500, Math.max(1, Math.round(configured)));
+  }
+  if (trail && typeof trail.maxDailyQuota === 'number' && trail.maxDailyQuota >= 1) {
+    return Math.min(500, Math.max(1, Math.round(trail.maxDailyQuota)));
+  }
+  return DEFAULT_TIME_SLOT_CAPACITY;
 }
 
 export const THAI_MONTH_FULL_NAMES = [
@@ -316,6 +339,13 @@ export function isDateBookable(
 export const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export const BOOKING_CODE_PATTERN = /^[A-Z0-9-]+$/;
+
+export function formatLocalDateIso(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export function sanitizeId(raw: string): string {
   const cleaned = raw

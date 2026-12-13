@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Check, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { TIME_SLOTS, VEHICLE_TYPE_OPTIONS } from '../data/defaultParkData';
 import { updateTrekBookingDetails } from '../services/parkFirestore';
-import type { Booking, Participant, Trail } from '../types/park';
+import { getTimeSlotCapacity, type Booking, type BookingSchedule, type Participant, type Trail } from '../types/park';
 
 interface Props {
   booking: Booking | null;
   trails: Trail[];
   timeSlots?: string[];
+  timeSlotQuotas?: Record<string, number>;
   isOfficer?: boolean;
   onClose: () => void;
   onSaved: (updated: Booking) => Promise<void> | void;
@@ -61,6 +62,7 @@ export const EditBookingModal: React.FC<Props> = ({
   booking,
   trails,
   timeSlots,
+  timeSlotQuotas,
   isOfficer = false,
   onClose,
   onSaved,
@@ -298,11 +300,25 @@ export const EditBookingModal: React.FC<Props> = ({
                   {(booking.timeSlot && !baseSlots.includes(booking.timeSlot)
                     ? [booking.timeSlot, ...baseSlots]
                     : baseSlots
-                  ).map((slot) => (
-                    <option key={slot} value={slot}>
-                      {slot}
-                    </option>
-                  ))}
+                  ).map((slot) => {
+                    const cap = getTimeSlotCapacity(
+                      {
+                        id: 'global',
+                        mode: 'open_except_closed',
+                        openDates: [],
+                        closedDates: [],
+                        timeSlots: baseSlots,
+                        timeSlotQuotas,
+                      } as BookingSchedule,
+                      slot,
+                      selectedTrail
+                    );
+                    return (
+                      <option key={slot} value={slot}>
+                        {slot} (รับได้ {cap} คน)
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>

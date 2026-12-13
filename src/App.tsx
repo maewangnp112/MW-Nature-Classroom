@@ -55,17 +55,18 @@ import {
   fetchTrails,
   markBookingEmailSentOfficer,
 } from './services/parkFirestore';
-import type {
-  BackupSheetConfig,
-  Booking,
-  BookingRulesConfig,
-  BookingSchedule,
-  EcologyEntry,
-  GalleryPhoto,
-  LearningModule,
-  NatureHandbookItem,
-  QuizQuestion,
-  Trail,
+import {
+  formatLocalDateIso,
+  type BackupSheetConfig,
+  type Booking,
+  type BookingRulesConfig,
+  type BookingSchedule,
+  type EcologyEntry,
+  type GalleryPhoto,
+  type LearningModule,
+  type NatureHandbookItem,
+  type QuizQuestion,
+  type Trail,
 } from './types/park';
 
 const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
@@ -112,7 +113,7 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
-    return d.toISOString().slice(0, 10);
+    return formatLocalDateIso(d);
   });
 
   const [staffLoginOpen, setStaffLoginOpen] = useState(false);
@@ -563,20 +564,28 @@ export default function App() {
           {/* Deep Pine Official Footer */}
           <footer className="no-print bg-[#20372F]/95 backdrop-blur-md text-[#F9F6EB] border-t border-[#518E45]/40 py-8 pb-24 lg:pb-8">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
+              <div className="flex items-start sm:items-center gap-3.5">
                 <img
                   src="/assets/aistudio/_____________________logo-01_594843d7.png"
                   alt="ตราสัญลักษณ์อุทยานแห่งชาติแม่วาง กรมอุทยานแห่งชาติ สัตว์ป่า และพันธุ์พืช"
-                  className="h-12 w-12 object-contain shrink-0 drop-shadow-xs"
+                  className="h-14 w-14 object-contain shrink-0 drop-shadow-xs"
                 />
-                <span className="text-sm text-white">
-                  {PARK_OFFICIAL_INFO.nameTh} {PARK_OFFICIAL_INFO.parkNameTh}
-                </span>
+                <div className="space-y-0.5">
+                  <p className="font-display text-sm sm:text-base font-bold text-white leading-snug">
+                    การท่องเที่ยวเชิงนิเวศ “ฅนเดินป่า” อุทยานแห่งชาติแม่วาง
+                  </p>
+                  <p className="text-xs text-[#F1CA30] font-medium leading-snug">
+                    กรมอุทยานแห่งชาติ สัตว์ป่า และพันธุ์พืช
+                  </p>
+                  <p className="text-xs text-[#F9F6EB]/85 leading-snug">
+                    กระทรวงทรัพยากรธรรมชาติและสิ่งแวดล้อม
+                  </p>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#F9F6EB] pr-10">
                 <span>{PARK_OFFICIAL_INFO.locationTh}</span>
-                <span className="font-mono text-[#F1CA30] tabular-nums">
+                <span className="text-[#F1CA30] font-medium tabular-nums">
                   โทร. {PARK_OFFICIAL_INFO.phone}
                 </span>
                 <button

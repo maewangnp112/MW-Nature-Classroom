@@ -223,7 +223,7 @@ export const PrintablePassModal: React.FC<Props> = ({
                 <p className="text-xs text-[#20372F]/85">
                   {PARK_OFFICIAL_INFO.nameTh} · {PARK_OFFICIAL_INFO.locationTh}
                 </p>
-                <p className="text-xs font-mono text-[#20372F] tabular-nums">
+                <p className="text-xs text-[#20372F] tabular-nums">
                   โทร. {PARK_OFFICIAL_INFO.phone} · สายด่วน {PARK_OFFICIAL_INFO.hotline}
                 </p>
                 <div className="pt-1.5 flex flex-wrap items-center gap-2">
@@ -272,7 +272,7 @@ export const PrintablePassModal: React.FC<Props> = ({
                 ผู้ติดต่อลำดับที่ 1
               </p>
               <p className="font-semibold mt-0.5">{booking.leaderName}</p>
-              <p className="text-xs text-[#20372F]/85 font-mono tabular-nums">
+              <p className="text-xs text-[#20372F]/85 tabular-nums">
                 โทร {booking.phone} · {booking.email}
               </p>
             </div>

@@ -1,5 +1,6 @@
 import {
   formatAnnualClosureSummary,
+  getTimeSlotCapacity,
   isTrailWalkInNoBooking,
   type Booking,
   type BookingRulesConfig,
@@ -422,7 +423,7 @@ export async function backupAllDataToGoogleSheet(
         ['โหมดเปิดจอง', payload.bookingSchedule.mode],
         ['วันเริ่มต้นเปิดจอง', payload.bookingSchedule.minDate || '-'],
         ['วันสิ้นสุดเปิดจอง', payload.bookingSchedule.maxDate || '-'],
-        ['รอบเวลาเดินป่า', (payload.bookingSchedule.timeSlots || []).join(' | ')],
+        ['รอบเวลาเดินป่า (จำนวนรับต่อรอบ)', (payload.bookingSchedule.timeSlots || []).map((s) => `${s} (${getTimeSlotCapacity(payload.bookingSchedule, s)} คน)`).join(' | ')],
         ['วันที่เปิดเฉพาะ', payload.bookingSchedule.openDates.join(', ')],
         ['วันที่ปิดพิเศษ', payload.bookingSchedule.closedDates.join(', ')],
         ['ประกาศเพิ่มเติม', payload.bookingSchedule.note || ''],

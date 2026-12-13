@@ -21,6 +21,7 @@ import {
   DEFAULT_GALLERY_PHOTOS,
   DEFAULT_HANDBOOK_ITEMS,
   DEFAULT_LEARNING_MODULES,
+  DEFAULT_TIME_SLOT_QUOTAS,
   DEFAULT_TRAILS,
   TIME_SLOTS,
 } from '../data/defaultParkData';
@@ -28,9 +29,12 @@ import {
   BOOKING_CODE_PATTERN,
   clampString,
   DATE_PATTERN,
+  DEFAULT_TIME_SLOT_CAPACITY,
   extractYouTubeVideoId,
   formatAnnualClosureSummary,
+  formatLocalDateIso,
   getDateAvailabilityStatus,
+  getTimeSlotCapacity,
   isTrailWalkInNoBooking,
   normalizeYouTubeWatchUrl,
   sanitizeId,
@@ -90,11 +94,7 @@ export function clearLegacyGuestBookingStorage(): void {
 }
 
 function getTodayLocalIso(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return formatLocalDateIso();
 }
 
 function sanitizeTimeSlotsList(raw: unknown): string[] {
@@ -108,6 +108,64 @@ function sanitizeTimeSlotsList(raw: unknown): string[] {
     )
   ).slice(0, 20);
   return cleaned.length > 0 ? cleaned : [...TIME_SLOTS];
+}
+
+function sanitizeTimeSlotQuotasMap(
+  raw: unknown,
+  slots: string[],
+  useDefaultsWhenMissing = false
+): Record<string, number> {
+  const source =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : null;
+  const result: Record<string, number> = {};
+  for (const slot of slots.slice(0, 20)) {
+    const rawVal = source ? source[slot] : undefined;
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal >= 1) {
+      result[slot] = Math.min(500, Math.max(1, Math.round(rawVal)));
+    } else if (!source && useDefaultsWhenMissing) {
+      result[slot] =
+        DEFAULT_TIME_SLOT_QUOTAS[slot] ?? DEFAULT_TIME_SLOT_CAPACITY;
+    } else if (source) {
+      result[slot] =
+        DEFAULT_TIME_SLOT_QUOTAS[slot] ?? DEFAULT_TIME_SLOT_CAPACITY;
+    }
+  }
+  return result;
+}
+
+function sanitizeSlotBookedCountsMap(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const key = clampString(k, 60);
+    if (!key) continue;
+    const num = Math.round(Number(v));
+    if (Number.isFinite(num) && num > 0) {
+      result[key] = Math.min(500, num);
+    }
+    if (Object.keys(result).length >= 20) break;
+  }
+  return result;
+}
+
+function setSlotCountBounded(
+  base: Record<string, number>,
+  slot: string,
+  count: number
+): Record<string, number> {
+  const next: Record<string, number> = {};
+  for (const [k, v] of Object.entries(base)) {
+    if (k === slot) continue;
+    if (v > 0 && Object.keys(next).length < 19) {
+      next[k] = Math.min(500, Math.round(v));
+    }
+  }
+  if (count > 0 && slot) {
+    next[slot] = Math.min(500, Math.round(count));
+  }
+  return next;
 }
 
 function sanitizeClosureMonthsList(raw: unknown): number[] {
@@ -128,6 +186,12 @@ export async function fetchBookingSchedule(): Promise<BookingSchedule> {
     const snap = await getDoc(doc(db, 'bookingSettings', 'global'));
     if (!snap.exists()) return DEFAULT_BOOKING_SCHEDULE;
     const raw = snap.data() as Partial<BookingSchedule>;
+    const cleanSlots = sanitizeTimeSlotsList(raw.timeSlots);
+    const cleanSlotQuotas = sanitizeTimeSlotQuotasMap(
+      raw.timeSlotQuotas,
+      cleanSlots,
+      true
+    );
     return {
       id: 'global',
       mode: raw.mode === 'only_open_dates' ? 'only_open_dates' : 'open_except_closed',
@@ -136,7 +200,8 @@ export async function fetchBookingSchedule(): Promise<BookingSchedule> {
       minDate: typeof raw.minDate === 'string' ? raw.minDate : '',
       maxDate: typeof raw.maxDate === 'string' ? raw.maxDate : '',
       note: typeof raw.note === 'string' ? raw.note : '',
-      timeSlots: sanitizeTimeSlotsList(raw.timeSlots),
+      timeSlots: cleanSlots,
+      timeSlotQuotas: cleanSlotQuotas,
       parkOpenHoursText:
         typeof raw.parkOpenHoursText === 'string' && raw.parkOpenHoursText.trim()
           ? raw.parkOpenHoursText.trim()
@@ -178,6 +243,11 @@ export async function saveBookingScheduleOfficer(
     schedule.maxDate && DATE_PATTERN.test(schedule.maxDate) ? schedule.maxDate : '';
   const note = schedule.note ? clampString(schedule.note, 400) : '';
   const cleanTimeSlots = sanitizeTimeSlotsList(schedule.timeSlots);
+  const cleanTimeSlotQuotas = sanitizeTimeSlotQuotasMap(
+    schedule.timeSlotQuotas,
+    cleanTimeSlots,
+    true
+  );
   const parkOpenHoursText =
     clampString(schedule.parkOpenHoursText || '', 200) ||
     DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText ||
@@ -200,6 +270,7 @@ export async function saveBookingScheduleOfficer(
     maxDate,
     note,
     timeSlots: cleanTimeSlots,
+    timeSlotQuotas: cleanTimeSlotQuotas,
     parkOpenHoursText,
     annualClosureEnabled,
     annualClosureMonths,
@@ -219,6 +290,7 @@ export async function saveBookingScheduleOfficer(
       maxDate,
       note,
       timeSlots: cleanTimeSlots,
+      timeSlotQuotas: cleanTimeSlotQuotas,
       parkOpenHoursText,
       annualClosureEnabled,
       annualClosureMonths,
@@ -330,18 +402,33 @@ export async function fetchBackupSheetConfig(): Promise<BackupSheetConfig | null
   }
 }
 
-export async function fetchDailyQuota(trailId: string, date: string): Promise<number> {
+export async function fetchDailyQuotaDetail(
+  trailId: string,
+  date: string
+): Promise<{ bookedCount: number; slotBookedCounts: Record<string, number> }> {
   const safeTrailId = sanitizeId(trailId);
-  if (!DATE_PATTERN.test(date)) return 0;
+  if (!DATE_PATTERN.test(date)) {
+    return { bookedCount: 0, slotBookedCounts: {} };
+  }
   const quotaId = `${safeTrailId}_${date}`;
   try {
     const snap = await getDoc(doc(db, 'dailyQuotas', quotaId));
-    if (!snap.exists()) return 0;
+    if (!snap.exists()) {
+      return { bookedCount: 0, slotBookedCounts: {} };
+    }
     const data = snap.data() as DailyQuota;
-    return typeof data.bookedCount === 'number' ? data.bookedCount : 0;
+    return {
+      bookedCount: typeof data.bookedCount === 'number' ? data.bookedCount : 0,
+      slotBookedCounts: sanitizeSlotBookedCountsMap(data.slotBookedCounts),
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `dailyQuotas/${quotaId}`);
   }
+}
+
+export async function fetchDailyQuota(trailId: string, date: string): Promise<number> {
+  const detail = await fetchDailyQuotaDetail(trailId, date);
+  return detail.bookedCount;
 }
 
 export async function fetchMonthlyQuotas(
@@ -524,18 +611,36 @@ export async function createTrekBooking(params: {
 
   const sanitizedParticipants = sanitizeParticipantsUniform(params.participants);
   const firstPerson = sanitizedParticipants[0];
+  const cleanTimeSlot = clampString(params.timeSlot, 60);
 
   const quotaId = `${params.trail.id}_${cleanDate}`;
   const quotaRef = doc(db, 'dailyQuotas', quotaId);
 
+  let quotaDocExists = false;
   let currentBooked = 0;
+  let currentSlotCounts: Record<string, number> = {};
   try {
     const existingQuota = await getDoc(quotaRef);
     if (existingQuota.exists()) {
-      currentBooked = (existingQuota.data() as DailyQuota).bookedCount || 0;
+      quotaDocExists = true;
+      const qData = existingQuota.data() as DailyQuota;
+      currentBooked = qData.bookedCount || 0;
+      currentSlotCounts = sanitizeSlotBookedCountsMap(qData.slotBookedCounts);
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `dailyQuotas/${quotaId}`);
+  }
+
+  const slotMaxQuota = getTimeSlotCapacity(schedule, cleanTimeSlot, params.trail);
+  const currentSlotBooked = currentSlotCounts[cleanTimeSlot] || 0;
+  const nextSlotBooked = currentSlotBooked + sanitizedParticipants.length;
+  if (nextSlotBooked > slotMaxQuota) {
+    throw new Error(
+      `รอบเวลา "${cleanTimeSlot}" วันที่ ${cleanDate} เหลือไม่เพียงพอ (รับได้สูงสุด ${slotMaxQuota} คน · เหลือ ${Math.max(
+        0,
+        slotMaxQuota - currentSlotBooked
+      )} ที่นั่ง)`
+    );
   }
 
   const nextBooked = currentBooked + sanitizedParticipants.length;
@@ -547,6 +652,12 @@ export async function createTrekBooking(params: {
       )} ที่นั่ง)`
     );
   }
+
+  const nextSlotCounts = setSlotCountBounded(
+    currentSlotCounts,
+    cleanTimeSlot,
+    nextSlotBooked
+  );
 
   const effectiveOwnerUid =
     params.ownerUid && params.ownerUid.trim().length > 0
@@ -563,7 +674,7 @@ export async function createTrekBooking(params: {
     trailId: params.trail.id,
     trailName: clampString(params.trail.name, 180),
     date: cleanDate,
-    timeSlot: clampString(params.timeSlot, 60),
+    timeSlot: cleanTimeSlot,
     leaderName: firstPerson.fullName,
     phone: firstPerson.phone || '',
     email: firstPerson.email || '',
@@ -579,12 +690,21 @@ export async function createTrekBooking(params: {
 
   try {
     const batch = writeBatch(db);
-    batch.set(quotaRef, {
-      trailId: params.trail.id,
-      date: cleanDate,
-      bookedCount: nextBooked,
-      updatedAt: serverTimestamp(),
-    });
+    if (quotaDocExists) {
+      batch.update(quotaRef, {
+        bookedCount: nextBooked,
+        slotBookedCounts: nextSlotCounts,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(quotaRef, {
+        trailId: params.trail.id,
+        date: cleanDate,
+        bookedCount: nextBooked,
+        slotBookedCounts: nextSlotCounts,
+        updatedAt: serverTimestamp(),
+      });
+    }
     batch.set(doc(db, 'bookings', bookingId), bookingPayload);
     await batch.commit();
 
@@ -622,9 +742,20 @@ export async function updateBookingStatus(
       const batch = writeBatch(db);
       batch.update(ref, updateData);
       if (qSnap.exists()) {
-        const cur = (qSnap.data() as DailyQuota).bookedCount || 0;
+        const existingData = qSnap.data() as DailyQuota;
+        const cur = existingData.bookedCount || 0;
+        const curSlotCounts = sanitizeSlotBookedCountsMap(
+          existingData.slotBookedCounts
+        );
+        if (booking.timeSlot && booking.timeSlot in curSlotCounts) {
+          curSlotCounts[booking.timeSlot] = Math.max(
+            0,
+            curSlotCounts[booking.timeSlot] - booking.participantCount
+          );
+        }
         batch.update(quotaRef, {
           bookedCount: Math.max(0, cur - booking.participantCount),
+          slotBookedCounts: curSlotCounts,
           updatedAt: serverTimestamp(),
         });
       }
@@ -648,9 +779,20 @@ export async function deleteBookingOfficer(booking: Booking): Promise<void> {
       const quotaRef = doc(db, 'dailyQuotas', quotaId);
       const qSnap = await getDoc(quotaRef);
       if (qSnap.exists()) {
-        const cur = (qSnap.data() as DailyQuota).bookedCount || 0;
+        const existingData = qSnap.data() as DailyQuota;
+        const cur = existingData.bookedCount || 0;
+        const curSlotCounts = sanitizeSlotBookedCountsMap(
+          existingData.slotBookedCounts
+        );
+        if (booking.timeSlot && booking.timeSlot in curSlotCounts) {
+          curSlotCounts[booking.timeSlot] = Math.max(
+            0,
+            curSlotCounts[booking.timeSlot] - booking.participantCount
+          );
+        }
         batch.update(quotaRef, {
           bookedCount: Math.max(0, cur - booking.participantCount),
+          slotBookedCounts: curSlotCounts,
           updatedAt: serverTimestamp(),
         });
       }
@@ -716,8 +858,12 @@ export async function updateTrekBookingDetails(params: {
 
   const bookingRef = doc(db, 'bookings', params.booking.id);
   const batch = writeBatch(db);
+  const cleanTimeSlot = clampString(params.timeSlot, 60);
+  const oldTimeSlot = clampString(params.booking.timeSlot || '', 60);
 
   if (params.booking.status !== 'cancelled') {
+    const schedule = await fetchBookingSchedule();
+    const slotMaxQuota = getTimeSlotCapacity(schedule, cleanTimeSlot, params.trail);
     const oldQuotaId = `${params.booking.trailId}_${params.booking.date}`;
     const newQuotaId = `${params.trail.id}_${cleanDate}`;
     const oldQuotaRef = doc(db, 'dailyQuotas', oldQuotaId);
@@ -726,7 +872,8 @@ export async function updateTrekBookingDetails(params: {
     if (oldQuotaId === newQuotaId) {
       const delta = sanitizedParticipants.length - params.booking.participantCount;
       const snap = await getDoc(newQuotaRef);
-      const currentBooked = snap.exists() ? (snap.data() as DailyQuota).bookedCount || 0 : 0;
+      const snapData = snap.exists() ? (snap.data() as DailyQuota) : null;
+      const currentBooked = snapData?.bookedCount || 0;
       const nextBooked = Math.max(0, currentBooked + delta);
       if (delta > 0 && nextBooked > params.trail.maxDailyQuota) {
         throw new Error(
@@ -736,9 +883,46 @@ export async function updateTrekBookingDetails(params: {
           )} ท่าน)`
         );
       }
+
+      const nextSlotCounts = sanitizeSlotBookedCountsMap(
+        snapData?.slotBookedCounts
+      );
+      if (oldTimeSlot === cleanTimeSlot) {
+        const curSlotBooked = nextSlotCounts[cleanTimeSlot] || 0;
+        const nextSlotBooked = Math.max(0, curSlotBooked + delta);
+        if (delta > 0 && nextSlotBooked > slotMaxQuota) {
+          throw new Error(
+            `รอบเวลา "${cleanTimeSlot}" เหลือไม่เพียงพอ (รับได้สูงสุด ${slotMaxQuota} คน · เพิ่มได้อีก ${Math.max(
+              0,
+              slotMaxQuota - curSlotBooked
+            )} ท่าน)`
+          );
+        }
+        nextSlotCounts[cleanTimeSlot] = nextSlotBooked;
+      } else {
+        if (oldTimeSlot && oldTimeSlot in nextSlotCounts) {
+          nextSlotCounts[oldTimeSlot] = Math.max(
+            0,
+            nextSlotCounts[oldTimeSlot] - params.booking.participantCount
+          );
+        }
+        const targetCurSlot = nextSlotCounts[cleanTimeSlot] || 0;
+        const targetNextSlot = targetCurSlot + sanitizedParticipants.length;
+        if (targetNextSlot > slotMaxQuota) {
+          throw new Error(
+            `รอบเวลา "${cleanTimeSlot}" เหลือไม่เพียงพอ (รับได้สูงสุด ${slotMaxQuota} คน · เหลือ ${Math.max(
+              0,
+              slotMaxQuota - targetCurSlot
+            )} ที่นั่ง)`
+          );
+        }
+        nextSlotCounts[cleanTimeSlot] = targetNextSlot;
+      }
+
       if (snap.exists()) {
         batch.update(newQuotaRef, {
           bookedCount: nextBooked,
+          slotBookedCounts: nextSlotCounts,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -746,6 +930,7 @@ export async function updateTrekBookingDetails(params: {
           trailId: params.trail.id,
           date: cleanDate,
           bookedCount: nextBooked,
+          slotBookedCounts: nextSlotCounts,
           updatedAt: serverTimestamp(),
         });
       }
@@ -754,9 +939,23 @@ export async function updateTrekBookingDetails(params: {
         getDoc(oldQuotaRef),
         getDoc(newQuotaRef),
       ]);
-      const oldBooked = oldSnap.exists() ? (oldSnap.data() as DailyQuota).bookedCount || 0 : 0;
-      const newBooked = newSnap.exists() ? (newSnap.data() as DailyQuota).bookedCount || 0 : 0;
+      const oldData = oldSnap.exists() ? (oldSnap.data() as DailyQuota) : null;
+      const newData = newSnap.exists() ? (newSnap.data() as DailyQuota) : null;
+      const oldBooked = oldData?.bookedCount || 0;
+      const newBooked = newData?.bookedCount || 0;
       const nextNewBooked = newBooked + sanitizedParticipants.length;
+
+      const newSlotCounts = sanitizeSlotBookedCountsMap(newData?.slotBookedCounts);
+      const curNewSlotBooked = newSlotCounts[cleanTimeSlot] || 0;
+      const nextNewSlotBooked = curNewSlotBooked + sanitizedParticipants.length;
+      if (nextNewSlotBooked > slotMaxQuota) {
+        throw new Error(
+          `รอบเวลา "${cleanTimeSlot}" วันที่ ${cleanDate} เหลือไม่เพียงพอ (รับได้สูงสุด ${slotMaxQuota} คน · เหลือ ${Math.max(
+            0,
+            slotMaxQuota - curNewSlotBooked
+          )} ที่นั่ง)`
+        );
+      }
 
       if (nextNewBooked > params.trail.maxDailyQuota) {
         throw new Error(
@@ -767,15 +966,28 @@ export async function updateTrekBookingDetails(params: {
         );
       }
 
+      newSlotCounts[cleanTimeSlot] = nextNewSlotBooked;
+
       if (oldSnap.exists()) {
+        const oldSlotCounts = sanitizeSlotBookedCountsMap(
+          oldData?.slotBookedCounts
+        );
+        if (oldTimeSlot && oldTimeSlot in oldSlotCounts) {
+          oldSlotCounts[oldTimeSlot] = Math.max(
+            0,
+            oldSlotCounts[oldTimeSlot] - params.booking.participantCount
+          );
+        }
         batch.update(oldQuotaRef, {
           bookedCount: Math.max(0, oldBooked - params.booking.participantCount),
+          slotBookedCounts: oldSlotCounts,
           updatedAt: serverTimestamp(),
         });
       }
       if (newSnap.exists()) {
         batch.update(newQuotaRef, {
           bookedCount: nextNewBooked,
+          slotBookedCounts: newSlotCounts,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -783,6 +995,7 @@ export async function updateTrekBookingDetails(params: {
           trailId: params.trail.id,
           date: cleanDate,
           bookedCount: nextNewBooked,
+          slotBookedCounts: newSlotCounts,
           updatedAt: serverTimestamp(),
         });
       }
