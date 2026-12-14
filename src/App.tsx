@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import type { User } from 'firebase/auth';
 import {
@@ -34,6 +34,8 @@ import {
   PARK_OFFICIAL_INFO,
 } from './data/defaultParkData';
 import {
+  FIRESTORE_QUOTA_EVENT,
+  FIRESTORE_UPGRADE_CONSOLE_URL,
   formatFirebaseAuthError,
   signInWithGoogle,
   signOutGoogle,
@@ -57,6 +59,7 @@ import {
 } from './services/parkFirestore';
 import {
   formatLocalDateIso,
+  isTrailWalkInNoBooking,
   type BackupSheetConfig,
   type Booking,
   type BookingRulesConfig,
@@ -132,17 +135,31 @@ export default function App() {
     bookings: Booking[];
   } | null>(null);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const [firestoreQuotaExceeded, setFirestoreQuotaExceeded] = useState(false);
+  const catalogLoadedRef = useRef(false);
 
   useEffect(() => {
     const handler = () => setMapsQuotaExceeded(true);
+    const firestoreHandler = () => setFirestoreQuotaExceeded(true);
     window.addEventListener('gmp-quota-exceeded', handler);
-    return () => window.removeEventListener('gmp-quota-exceeded', handler);
+    window.addEventListener(FIRESTORE_QUOTA_EVENT, firestoreHandler);
+    return () => {
+      window.removeEventListener('gmp-quota-exceeded', handler);
+      window.removeEventListener(FIRESTORE_QUOTA_EVENT, firestoreHandler);
+    };
   }, []);
 
   const refreshQuotasForDate = useCallback(
     async (trailList: Trail[], dateStr: string) => {
+      const bookableTrails = trailList.filter(
+        (t) => t.isActive && !isTrailWalkInNoBooking(t)
+      );
+      if (bookableTrails.length === 0) {
+        setQuotaMap({});
+        return;
+      }
       const entries = await Promise.all(
-        trailList.map(async (t) => {
+        bookableTrails.map(async (t) => {
           const count = await fetchDailyQuota(t.id, dateStr).catch(() => 0);
           return [t.id, count] as const;
         })
@@ -167,6 +184,7 @@ export default function App() {
           fetchGalleryPhotos(),
           fetchBookingSchedule(),
         ]);
+      catalogLoadedRef.current = true;
       setTrails(tList);
       setModules(mList);
       setHandbookItems(hList);
@@ -175,19 +193,19 @@ export default function App() {
       setBookingRules(rulesCfg);
       setGallery(gList);
       setBookingSchedule(sched);
-      await refreshQuotasForDate(tList, selectedDate);
     } catch (err) {
       console.error('Failed to refresh park catalog:', err);
     }
-  }, [refreshQuotasForDate, selectedDate]);
+  }, []);
 
   useEffect(() => {
     clearLegacyGuestBookingStorage();
     void testFirestoreConnection();
     void refreshPublicData();
-  }, []);
+  }, [refreshPublicData]);
 
   useEffect(() => {
+    if (!catalogLoadedRef.current) return;
     void refreshQuotasForDate(trails, selectedDate);
   }, [selectedDate, trails, refreshQuotasForDate]);
 
@@ -367,6 +385,32 @@ export default function App() {
                 </a>{' '}
                 for instructions to update your account.
               </span>
+            </div>
+          )}
+
+          {/* Firestore Free-Tier Daily Quota Banner */}
+          {firestoreQuotaExceeded && (
+            <div className="no-print bg-amber-50 border-b border-amber-300 text-amber-950 px-4 py-2.5 text-xs sm:text-sm text-center sticky top-0 z-50 shadow-xs flex flex-wrap items-center justify-center gap-2">
+              <span>
+                โควตาการอ่านข้อมูลฟรีรายวันของฐานข้อมูล Firestore เต็มชั่วคราว (ระบบแสดงข้อมูลแคชให้ใช้งานต่อได้ และโควตาจะรีเซ็ตอัตโนมัติเวลาเที่ยงคืน Pacific / ~15:00 น. เวลาไทย)
+              </span>
+              {isAdmin && (
+                <a
+                  href={FIRESTORE_UPGRADE_CONSOLE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline font-semibold text-amber-900 hover:text-amber-700 whitespace-nowrap"
+                >
+                  ตรวจสอบโควตา / อัปเกรดใน Firebase Console →
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setFirestoreQuotaExceeded(false)}
+                className="px-2 py-0.5 rounded border border-amber-400 text-[11px] font-semibold hover:bg-amber-100"
+              >
+                ปิดแจ้งเตือน
+              </button>
             </div>
           )}
 

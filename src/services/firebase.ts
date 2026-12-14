@@ -23,6 +23,41 @@ export const FIREBASE_PROJECT_INFO = {
   databaseId: (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId || '(default)',
 };
 
+export const FIRESTORE_QUOTA_EVENT = 'firestore-quota-exceeded';
+
+export const FIRESTORE_UPGRADE_CONSOLE_URL = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_INFO.projectId}/firestore/databases/${FIREBASE_PROJECT_INFO.databaseId}/data?openUpgradeDialog=true`;
+
+export function isQuotaExceededError(error: unknown): boolean {
+  const errObj = error as { code?: string; message?: string } | null;
+  const code = typeof errObj?.code === 'string' ? errObj.code.toLowerCase() : '';
+  const msg =
+    error instanceof Error
+      ? error.message.toLowerCase()
+      : typeof errObj?.message === 'string'
+      ? errObj.message.toLowerCase()
+      : String(error || '').toLowerCase();
+  return (
+    code === 'resource-exhausted' ||
+    msg.includes('resource-exhausted') ||
+    msg.includes('quota limit exceeded') ||
+    msg.includes('quota exceeded')
+  );
+}
+
+let quotaWarningLogged = false;
+
+export function notifyFirestoreQuotaExceeded(): void {
+  if (!quotaWarningLogged) {
+    quotaWarningLogged = true;
+    console.warn(
+      `Firestore daily free-tier read/write quota exceeded. Resets at midnight Pacific Time. Upgrade/manage database: ${FIRESTORE_UPGRADE_CONSOLE_URL}`
+    );
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(FIRESTORE_QUOTA_EVENT));
+  }
+}
+
 export const HEAD_OFFICER_EMAIL = 'maewang.np112@gmail.com';
 
 export const WORKSPACE_SCOPES = [
@@ -73,6 +108,9 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  if (isQuotaExceededError(error)) {
+    notifyFirestoreQuotaExceeded();
+  }
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -99,6 +137,10 @@ export async function testFirestoreConnection(): Promise<boolean> {
     await getDocFromServer(doc(db, 'bookingSettings', 'global'));
     return true;
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      notifyFirestoreQuotaExceeded();
+      return false;
+    }
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Firebase connection failed: client is offline. Check firebase-applet-config.json.');
     }

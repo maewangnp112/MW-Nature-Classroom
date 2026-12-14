@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -55,10 +56,154 @@ import {
   type Trail,
   type TrailDifficulty,
 } from '../types/park';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  db,
+  handleFirestoreError,
+  isQuotaExceededError,
+  notifyFirestoreQuotaExceeded,
+  OperationType,
+} from './firebase';
 
 const LEGACY_GUEST_UID_STORAGE_KEY = 'mw_guest_uid_v1';
 const LEGACY_GUEST_BOOKINGS_STORAGE_KEY = 'mw_guest_bookings_v1';
+const PUBLIC_CACHE_STORAGE_PREFIX = 'mw_pub_cache_v1_';
+const PUBLIC_CATALOG_TTL_MS = 60 * 1000;
+const QUOTA_READ_TTL_MS = 30 * 1000;
+
+interface CacheEntry<T> {
+  data: T;
+  fetchedAt: number;
+}
+
+const memoryCatalogCache = new Map<string, CacheEntry<unknown>>();
+const inFlightCatalogFetches = new Map<string, Promise<unknown>>();
+const memoryDailyQuotaCache = new Map<
+  string,
+  CacheEntry<{ bookedCount: number; slotBookedCounts: Record<string, number> }>
+>();
+const inFlightDailyQuotaFetches = new Map<
+  string,
+  Promise<{ bookedCount: number; slotBookedCounts: Record<string, number> }>
+>();
+const memoryMonthlyQuotaCache = new Map<string, CacheEntry<Record<string, number>>>();
+const inFlightMonthlyQuotaFetches = new Map<string, Promise<Record<string, number>>>();
+
+function readPublicCache<T>(key: string, allowStale = false): T | null {
+  const now = Date.now();
+  const mem = memoryCatalogCache.get(key) as CacheEntry<T> | undefined;
+  if (mem && (allowStale || now - mem.fetchedAt < PUBLIC_CATALOG_TTL_MS)) {
+    return mem.data;
+  }
+  try {
+    const raw = localStorage.getItem(`${PUBLIC_CACHE_STORAGE_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CacheEntry<T>;
+    if (
+      parsed &&
+      typeof parsed.fetchedAt === 'number' &&
+      'data' in parsed &&
+      (allowStale || now - parsed.fetchedAt < PUBLIC_CATALOG_TTL_MS)
+    ) {
+      memoryCatalogCache.set(key, parsed);
+      return parsed.data;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function writePublicCache<T>(key: string, data: T): void {
+  const entry: CacheEntry<T> = { data, fetchedAt: Date.now() };
+  memoryCatalogCache.set(key, entry);
+  try {
+    localStorage.setItem(
+      `${PUBLIC_CACHE_STORAGE_PREFIX}${key}`,
+      JSON.stringify(entry)
+    );
+  } catch {
+    // Ignore storage quota exceeded when base64 payloads are large
+  }
+}
+
+export function invalidatePublicCatalogCache(keys?: string[]): void {
+  if (!keys || keys.length === 0) {
+    memoryCatalogCache.clear();
+    inFlightCatalogFetches.clear();
+    try {
+      for (const k of [
+        'catalogState',
+        'trails',
+        'learningModules',
+        'ecologyEntries',
+        'quizQuestions',
+        'galleryPhotos',
+        'handbookItems',
+        'bookingRules',
+        'bookingSchedule',
+      ]) {
+        localStorage.removeItem(`${PUBLIC_CACHE_STORAGE_PREFIX}${k}`);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return;
+  }
+  for (const key of keys) {
+    memoryCatalogCache.delete(key);
+    inFlightCatalogFetches.delete(key);
+    try {
+      localStorage.removeItem(`${PUBLIC_CACHE_STORAGE_PREFIX}${key}`);
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+export function invalidateQuotaCache(): void {
+  memoryDailyQuotaCache.clear();
+  inFlightDailyQuotaFetches.clear();
+  memoryMonthlyQuotaCache.clear();
+  inFlightMonthlyQuotaFetches.clear();
+}
+
+async function fetchPublicWithCache<T>(
+  key: string,
+  fetcher: () => Promise<T>,
+  defaultFallback: T
+): Promise<T> {
+  const cached = readPublicCache<T>(key, false);
+  if (cached !== null) {
+    return cached;
+  }
+
+  const existingInFlight = inFlightCatalogFetches.get(key) as
+    | Promise<T>
+    | undefined;
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const run = (async () => {
+    try {
+      const data = await fetcher();
+      writePublicCache(key, data);
+      return data;
+    } catch (error) {
+      if (isQuotaExceededError(error)) {
+        notifyFirestoreQuotaExceeded();
+        const stale = readPublicCache<T>(key, true);
+        return stale !== null ? stale : defaultFallback;
+      }
+      throw error;
+    } finally {
+      inFlightCatalogFetches.delete(key);
+    }
+  })();
+
+  inFlightCatalogFetches.set(key, run);
+  return run;
+}
 
 function createRandomToken(length = 16): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -183,45 +328,52 @@ function sanitizeClosureMonthsList(raw: unknown): number[] {
 }
 
 export async function fetchBookingSchedule(): Promise<BookingSchedule> {
-  try {
-    const snap = await getDoc(doc(db, 'bookingSettings', 'global'));
-    if (!snap.exists()) return DEFAULT_BOOKING_SCHEDULE;
-    const raw = snap.data() as Partial<BookingSchedule>;
-    const cleanSlots = sanitizeTimeSlotsList(raw.timeSlots);
-    const cleanSlotQuotas = sanitizeTimeSlotQuotasMap(
-      raw.timeSlotQuotas,
-      cleanSlots,
-      true
-    );
-    return {
-      id: 'global',
-      mode: raw.mode === 'only_open_dates' ? 'only_open_dates' : 'open_except_closed',
-      openDates: Array.isArray(raw.openDates) ? raw.openDates : [],
-      closedDates: Array.isArray(raw.closedDates) ? raw.closedDates : [],
-      minDate: typeof raw.minDate === 'string' ? raw.minDate : '',
-      maxDate: typeof raw.maxDate === 'string' ? raw.maxDate : '',
-      note: typeof raw.note === 'string' ? raw.note : '',
-      timeSlots: cleanSlots,
-      timeSlotQuotas: cleanSlotQuotas,
-      parkOpenHoursText:
-        typeof raw.parkOpenHoursText === 'string' && raw.parkOpenHoursText.trim()
-          ? raw.parkOpenHoursText.trim()
-          : DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText,
-      annualClosureEnabled:
-        typeof raw.annualClosureEnabled === 'boolean'
-          ? raw.annualClosureEnabled
-          : true,
-      annualClosureMonths: sanitizeClosureMonthsList(raw.annualClosureMonths),
-      annualClosureNote:
-        typeof raw.annualClosureNote === 'string'
-          ? raw.annualClosureNote
-          : DEFAULT_BOOKING_SCHEDULE.annualClosureNote,
-      updatedAt: raw.updatedAt,
-      updatedBy: raw.updatedBy,
-    };
-  } catch {
-    return DEFAULT_BOOKING_SCHEDULE;
-  }
+  return fetchPublicWithCache<BookingSchedule>(
+    'bookingSchedule',
+    async () => {
+      try {
+        const snap = await getDoc(doc(db, 'bookingSettings', 'global'));
+        if (!snap.exists()) return DEFAULT_BOOKING_SCHEDULE;
+        const raw = snap.data() as Partial<BookingSchedule>;
+        const cleanSlots = sanitizeTimeSlotsList(raw.timeSlots);
+        const cleanSlotQuotas = sanitizeTimeSlotQuotasMap(
+          raw.timeSlotQuotas,
+          cleanSlots,
+          true
+        );
+        return {
+          id: 'global',
+          mode: raw.mode === 'only_open_dates' ? 'only_open_dates' : 'open_except_closed',
+          openDates: Array.isArray(raw.openDates) ? raw.openDates : [],
+          closedDates: Array.isArray(raw.closedDates) ? raw.closedDates : [],
+          minDate: typeof raw.minDate === 'string' ? raw.minDate : '',
+          maxDate: typeof raw.maxDate === 'string' ? raw.maxDate : '',
+          note: typeof raw.note === 'string' ? raw.note : '',
+          timeSlots: cleanSlots,
+          timeSlotQuotas: cleanSlotQuotas,
+          parkOpenHoursText:
+            typeof raw.parkOpenHoursText === 'string' && raw.parkOpenHoursText.trim()
+              ? raw.parkOpenHoursText.trim()
+              : DEFAULT_BOOKING_SCHEDULE.parkOpenHoursText,
+          annualClosureEnabled:
+            typeof raw.annualClosureEnabled === 'boolean'
+              ? raw.annualClosureEnabled
+              : true,
+          annualClosureMonths: sanitizeClosureMonthsList(raw.annualClosureMonths),
+          annualClosureNote:
+            typeof raw.annualClosureNote === 'string'
+              ? raw.annualClosureNote
+              : DEFAULT_BOOKING_SCHEDULE.annualClosureNote,
+          updatedAt: raw.updatedAt,
+          updatedBy: raw.updatedBy,
+        };
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        return DEFAULT_BOOKING_SCHEDULE;
+      }
+    },
+    DEFAULT_BOOKING_SCHEDULE
+  );
 }
 
 export async function saveBookingScheduleOfficer(
@@ -282,6 +434,7 @@ export async function saveBookingScheduleOfficer(
 
   try {
     await setDoc(doc(db, 'bookingSettings', 'global'), payload);
+    invalidatePublicCatalogCache(['bookingSchedule']);
     return {
       id: 'global',
       mode: payload.mode as BookingSchedule['mode'],
@@ -356,15 +509,25 @@ function normalizeCatalogState(raw: Partial<CatalogState> | undefined): CatalogS
 }
 
 export async function fetchCatalogState(): Promise<CatalogState> {
-  try {
-    const snap = await getDoc(doc(db, 'catalogState', 'global'));
-    if (!snap.exists()) {
-      return { id: 'global', initializedCollections: [], deletedDefaultIds: [] };
-    }
-    return normalizeCatalogState(snap.data() as Partial<CatalogState>);
-  } catch {
-    return { id: 'global', initializedCollections: [], deletedDefaultIds: [] };
-  }
+  const emptyState: CatalogState = {
+    id: 'global',
+    initializedCollections: [],
+    deletedDefaultIds: [],
+  };
+  return fetchPublicWithCache<CatalogState>(
+    'catalogState',
+    async () => {
+      try {
+        const snap = await getDoc(doc(db, 'catalogState', 'global'));
+        if (!snap.exists()) return emptyState;
+        return normalizeCatalogState(snap.data() as Partial<CatalogState>);
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        return emptyState;
+      }
+    },
+    emptyState
+  );
 }
 
 function buildCatalogStateDoc(
@@ -413,117 +576,168 @@ async function recordCatalogChange(
     removeDeletedIds?: string[];
   }
 ): Promise<void> {
+  invalidatePublicCatalogCache(['catalogState']);
   const current = await fetchCatalogState();
   const payload = buildCatalogStateDoc(current, officerUid, updates);
   await setDoc(doc(db, 'catalogState', 'global'), payload);
+  invalidatePublicCatalogCache(['catalogState']);
 }
 
 export async function fetchTrails(): Promise<Trail[]> {
-  try {
-    const q = query(collection(db, 'trails'), limit(50));
-    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
-    if (snap.empty) {
-      if (state.initializedCollections.includes('trails')) return [];
-      return DEFAULT_TRAILS.filter((t) => !state.deletedDefaultIds.includes(t.id));
-    }
-    return snap.docs.map((d) => d.data() as Trail);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'trails');
-  }
+  return fetchPublicWithCache<Trail[]>(
+    'trails',
+    async () => {
+      try {
+        const q = query(collection(db, 'trails'), limit(50));
+        const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+        if (snap.empty) {
+          if (state.initializedCollections.includes('trails')) return [];
+          return DEFAULT_TRAILS.filter((t) => !state.deletedDefaultIds.includes(t.id));
+        }
+        return snap.docs.map((d) => d.data() as Trail);
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        handleFirestoreError(error, OperationType.LIST, 'trails');
+      }
+    },
+    DEFAULT_TRAILS
+  );
 }
 
 export async function fetchLearningModules(): Promise<LearningModule[]> {
-  try {
-    const q = query(collection(db, 'learningModules'), orderBy('order', 'asc'), limit(50));
-    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
-    if (snap.empty) {
-      if (state.initializedCollections.includes('learningModules')) return [];
-      return DEFAULT_LEARNING_MODULES.filter((m) => !state.deletedDefaultIds.includes(m.id));
-    }
-    return snap.docs.map((d) => d.data() as LearningModule);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'learningModules');
-  }
+  return fetchPublicWithCache<LearningModule[]>(
+    'learningModules',
+    async () => {
+      try {
+        const q = query(collection(db, 'learningModules'), orderBy('order', 'asc'), limit(50));
+        const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+        if (snap.empty) {
+          if (state.initializedCollections.includes('learningModules')) return [];
+          return DEFAULT_LEARNING_MODULES.filter((m) => !state.deletedDefaultIds.includes(m.id));
+        }
+        return snap.docs.map((d) => d.data() as LearningModule);
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        handleFirestoreError(error, OperationType.LIST, 'learningModules');
+      }
+    },
+    DEFAULT_LEARNING_MODULES
+  );
 }
 
 export async function fetchEcologyEntries(): Promise<EcologyEntry[]> {
-  try {
-    const q = query(collection(db, 'ecologyEntries'), orderBy('order', 'asc'), limit(80));
-    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
-    if (snap.empty) {
-      if (state.initializedCollections.includes('ecologyEntries')) return [];
-      return DEFAULT_ECOLOGY_ENTRIES.filter((e) => !state.deletedDefaultIds.includes(e.id));
-    }
-    return snap.docs.map((d) => d.data() as EcologyEntry);
-  } catch {
-    return DEFAULT_ECOLOGY_ENTRIES;
-  }
+  return fetchPublicWithCache<EcologyEntry[]>(
+    'ecologyEntries',
+    async () => {
+      try {
+        const q = query(collection(db, 'ecologyEntries'), orderBy('order', 'asc'), limit(80));
+        const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+        if (snap.empty) {
+          if (state.initializedCollections.includes('ecologyEntries')) return [];
+          return DEFAULT_ECOLOGY_ENTRIES.filter((e) => !state.deletedDefaultIds.includes(e.id));
+        }
+        return snap.docs.map((d) => d.data() as EcologyEntry);
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        return DEFAULT_ECOLOGY_ENTRIES;
+      }
+    },
+    DEFAULT_ECOLOGY_ENTRIES
+  );
 }
 
 export async function fetchQuizQuestions(): Promise<QuizQuestion[]> {
-  try {
-    const q = query(collection(db, 'quizQuestions'), orderBy('order', 'asc'), limit(50));
-    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
-    if (snap.empty) {
-      if (state.initializedCollections.includes('quizQuestions')) return [];
-      return DEFAULT_ECO_QUIZ_QUESTIONS.filter((item) => !state.deletedDefaultIds.includes(item.id));
-    }
-    return snap.docs.map((d) => d.data() as QuizQuestion);
-  } catch {
-    return DEFAULT_ECO_QUIZ_QUESTIONS;
-  }
+  return fetchPublicWithCache<QuizQuestion[]>(
+    'quizQuestions',
+    async () => {
+      try {
+        const q = query(collection(db, 'quizQuestions'), orderBy('order', 'asc'), limit(50));
+        const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+        if (snap.empty) {
+          if (state.initializedCollections.includes('quizQuestions')) return [];
+          return DEFAULT_ECO_QUIZ_QUESTIONS.filter((item) => !state.deletedDefaultIds.includes(item.id));
+        }
+        return snap.docs.map((d) => d.data() as QuizQuestion);
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        return DEFAULT_ECO_QUIZ_QUESTIONS;
+      }
+    },
+    DEFAULT_ECO_QUIZ_QUESTIONS
+  );
 }
 
 export async function fetchGalleryPhotos(): Promise<GalleryPhoto[]> {
-  try {
-    const q = query(collection(db, 'galleryPhotos'), limit(80));
-    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
-    if (snap.empty) {
-      if (state.initializedCollections.includes('galleryPhotos')) return [];
-      return DEFAULT_GALLERY_PHOTOS.filter((g) => !state.deletedDefaultIds.includes(g.id));
-    }
-    return snap.docs.map((d) => d.data() as GalleryPhoto);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'galleryPhotos');
-  }
+  return fetchPublicWithCache<GalleryPhoto[]>(
+    'galleryPhotos',
+    async () => {
+      try {
+        const q = query(collection(db, 'galleryPhotos'), limit(80));
+        const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+        if (snap.empty) {
+          if (state.initializedCollections.includes('galleryPhotos')) return [];
+          return DEFAULT_GALLERY_PHOTOS.filter((g) => !state.deletedDefaultIds.includes(g.id));
+        }
+        return snap.docs.map((d) => d.data() as GalleryPhoto);
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        handleFirestoreError(error, OperationType.LIST, 'galleryPhotos');
+      }
+    },
+    DEFAULT_GALLERY_PHOTOS
+  );
 }
 
 export async function fetchHandbookItems(): Promise<NatureHandbookItem[]> {
-  try {
-    const q = query(collection(db, 'handbookItems'), orderBy('order', 'asc'), limit(120));
-    const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
-    if (snap.empty) {
-      if (state.initializedCollections.includes('handbookItems')) return [];
-      return DEFAULT_HANDBOOK_ITEMS.filter((h) => !state.deletedDefaultIds.includes(h.id));
-    }
-    return snap.docs.map((d) => d.data() as NatureHandbookItem);
-  } catch {
-    return DEFAULT_HANDBOOK_ITEMS;
-  }
+  return fetchPublicWithCache<NatureHandbookItem[]>(
+    'handbookItems',
+    async () => {
+      try {
+        const q = query(collection(db, 'handbookItems'), orderBy('order', 'asc'), limit(120));
+        const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+        if (snap.empty) {
+          if (state.initializedCollections.includes('handbookItems')) return [];
+          return DEFAULT_HANDBOOK_ITEMS.filter((h) => !state.deletedDefaultIds.includes(h.id));
+        }
+        return snap.docs.map((d) => d.data() as NatureHandbookItem);
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        return DEFAULT_HANDBOOK_ITEMS;
+      }
+    },
+    DEFAULT_HANDBOOK_ITEMS
+  );
 }
 
 export async function fetchBookingRulesConfig(): Promise<BookingRulesConfig> {
-  try {
-    const snap = await getDoc(doc(db, 'bookingRules', 'global'));
-    if (!snap.exists()) return DEFAULT_BOOKING_RULES_CONFIG;
-    const raw = snap.data() as Partial<BookingRulesConfig>;
-    return {
-      id: 'global',
-      headerTitle:
-        typeof raw.headerTitle === 'string' && raw.headerTitle.trim()
-          ? raw.headerTitle
-          : DEFAULT_BOOKING_RULES_CONFIG.headerTitle,
-      rules: Array.isArray(raw.rules) ? raw.rules : DEFAULT_BOOKING_RULES_CONFIG.rules,
-      feeFooterNote:
-        typeof raw.feeFooterNote === 'string'
-          ? raw.feeFooterNote
-          : DEFAULT_BOOKING_RULES_CONFIG.feeFooterNote,
-      updatedAt: raw.updatedAt,
-      updatedBy: raw.updatedBy,
-    };
-  } catch {
-    return DEFAULT_BOOKING_RULES_CONFIG;
-  }
+  return fetchPublicWithCache<BookingRulesConfig>(
+    'bookingRules',
+    async () => {
+      try {
+        const snap = await getDoc(doc(db, 'bookingRules', 'global'));
+        if (!snap.exists()) return DEFAULT_BOOKING_RULES_CONFIG;
+        const raw = snap.data() as Partial<BookingRulesConfig>;
+        return {
+          id: 'global',
+          headerTitle:
+            typeof raw.headerTitle === 'string' && raw.headerTitle.trim()
+              ? raw.headerTitle
+              : DEFAULT_BOOKING_RULES_CONFIG.headerTitle,
+          rules: Array.isArray(raw.rules) ? raw.rules : DEFAULT_BOOKING_RULES_CONFIG.rules,
+          feeFooterNote:
+            typeof raw.feeFooterNote === 'string'
+              ? raw.feeFooterNote
+              : DEFAULT_BOOKING_RULES_CONFIG.feeFooterNote,
+          updatedAt: raw.updatedAt,
+          updatedBy: raw.updatedBy,
+        };
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        return DEFAULT_BOOKING_RULES_CONFIG;
+      }
+    },
+    DEFAULT_BOOKING_RULES_CONFIG
+  );
 }
 
 export async function fetchBackupSheetConfig(): Promise<BackupSheetConfig | null> {
@@ -545,19 +759,45 @@ export async function fetchDailyQuotaDetail(
     return { bookedCount: 0, slotBookedCounts: {} };
   }
   const quotaId = `${safeTrailId}_${date}`;
-  try {
-    const snap = await getDoc(doc(db, 'dailyQuotas', quotaId));
-    if (!snap.exists()) {
-      return { bookedCount: 0, slotBookedCounts: {} };
-    }
-    const data = snap.data() as DailyQuota;
-    return {
-      bookedCount: typeof data.bookedCount === 'number' ? data.bookedCount : 0,
-      slotBookedCounts: sanitizeSlotBookedCountsMap(data.slotBookedCounts),
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `dailyQuotas/${quotaId}`);
+  const now = Date.now();
+  const cached = memoryDailyQuotaCache.get(quotaId);
+  if (cached && now - cached.fetchedAt < QUOTA_READ_TTL_MS) {
+    return cached.data;
   }
+  const existing = inFlightDailyQuotaFetches.get(quotaId);
+  if (existing) {
+    return existing;
+  }
+
+  const run = (async () => {
+    try {
+      const snap = await getDoc(doc(db, 'dailyQuotas', quotaId));
+      const result = !snap.exists()
+        ? { bookedCount: 0, slotBookedCounts: {} }
+        : {
+            bookedCount:
+              typeof (snap.data() as DailyQuota).bookedCount === 'number'
+                ? (snap.data() as DailyQuota).bookedCount
+                : 0,
+            slotBookedCounts: sanitizeSlotBookedCountsMap(
+              (snap.data() as DailyQuota).slotBookedCounts
+            ),
+          };
+      memoryDailyQuotaCache.set(quotaId, { data: result, fetchedAt: Date.now() });
+      return result;
+    } catch (error) {
+      if (isQuotaExceededError(error)) {
+        notifyFirestoreQuotaExceeded();
+        return cached?.data || { bookedCount: 0, slotBookedCounts: {} };
+      }
+      handleFirestoreError(error, OperationType.GET, `dailyQuotas/${quotaId}`);
+    } finally {
+      inFlightDailyQuotaFetches.delete(quotaId);
+    }
+  })();
+
+  inFlightDailyQuotaFetches.set(quotaId, run);
+  return run;
 }
 
 export async function fetchDailyQuota(trailId: string, date: string): Promise<number> {
@@ -571,27 +811,50 @@ export async function fetchMonthlyQuotas(
 ): Promise<Record<string, number>> {
   const safeTrailId = sanitizeId(trailId);
   if (!/^\d{4}-\d{2}$/.test(yearMonth)) return {};
+  const cacheKey = `${safeTrailId}_${yearMonth}`;
+  const now = Date.now();
+  const cached = memoryMonthlyQuotaCache.get(cacheKey);
+  if (cached && now - cached.fetchedAt < QUOTA_READ_TTL_MS) {
+    return cached.data;
+  }
+  const existing = inFlightMonthlyQuotaFetches.get(cacheKey);
+  if (existing) {
+    return existing;
+  }
+
   const monthStart = `${yearMonth}-01`;
   const monthEnd = `${yearMonth}-31`;
-  try {
-    const q = query(
-      collection(db, 'dailyQuotas'),
-      where('date', '>=', monthStart),
-      where('date', '<=', monthEnd),
-      limit(200)
-    );
-    const snap = await getDocs(q);
-    const result: Record<string, number> = {};
-    for (const d of snap.docs) {
-      const data = d.data() as DailyQuota;
-      if (data.trailId === safeTrailId && typeof data.bookedCount === 'number') {
-        result[data.date] = data.bookedCount;
+  const run = (async () => {
+    try {
+      const q = query(
+        collection(db, 'dailyQuotas'),
+        where('date', '>=', monthStart),
+        where('date', '<=', monthEnd),
+        limit(200)
+      );
+      const snap = await getDocs(q);
+      const result: Record<string, number> = {};
+      for (const d of snap.docs) {
+        const data = d.data() as DailyQuota;
+        if (data.trailId === safeTrailId && typeof data.bookedCount === 'number') {
+          result[data.date] = data.bookedCount;
+        }
       }
+      memoryMonthlyQuotaCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
+      return result;
+    } catch (error) {
+      if (isQuotaExceededError(error)) {
+        notifyFirestoreQuotaExceeded();
+        return cached?.data || {};
+      }
+      handleFirestoreError(error, OperationType.LIST, 'dailyQuotas');
+    } finally {
+      inFlightMonthlyQuotaFetches.delete(cacheKey);
     }
-    return result;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'dailyQuotas');
-  }
+  })();
+
+  inFlightMonthlyQuotaFetches.set(cacheKey, run);
+  return run;
 }
 
 export async function fetchAllBookingsForOfficer(dateFilter?: string): Promise<Booking[]> {
@@ -841,6 +1104,7 @@ export async function createTrekBooking(params: {
     }
     batch.set(doc(db, 'bookings', bookingId), bookingPayload);
     await batch.commit();
+    invalidateQuotaCache();
 
     const createdBooking: Booking = {
       ...bookingPayload,
@@ -894,6 +1158,7 @@ export async function updateBookingStatus(
         });
       }
       await batch.commit();
+      invalidateQuotaCache();
       return;
     }
 
@@ -932,6 +1197,7 @@ export async function deleteBookingOfficer(booking: Booking): Promise<void> {
       }
     }
     await batch.commit();
+    invalidateQuotaCache();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `bookings/${booking.id}`);
   }
@@ -1169,6 +1435,7 @@ export async function updateTrekBookingDetails(params: {
 
   try {
     await batch.commit();
+    invalidateQuotaCache();
     return {
       ...params.booking,
       trailId: params.isOfficer ? params.trail.id : params.booking.trailId,
@@ -1256,6 +1523,7 @@ export async function saveTrailOfficer(trail: Trail, officerUid: string): Promis
       })
     );
     await batch.commit();
+    invalidatePublicCatalogCache(['trails', 'catalogState']);
     return { ...trail, id };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `trails/${id}`);
@@ -1290,9 +1558,11 @@ export async function deleteTrailOfficer(
         })
       );
       await batch.commit();
+      invalidatePublicCatalogCache(['trails', 'catalogState']);
       return;
     }
     await deleteDoc(doc(db, 'trails', trailId));
+    invalidatePublicCatalogCache(['trails', 'catalogState']);
     if (officerUid) {
       await recordCatalogChange(officerUid, {
         addInitialized: ['trails'],
@@ -1363,6 +1633,7 @@ export async function saveLearningModuleOfficer(
       })
     );
     await batch.commit();
+    invalidatePublicCatalogCache(['learningModules', 'catalogState']);
     return {
       ...mod,
       id,
@@ -1405,9 +1676,11 @@ export async function deleteLearningModuleOfficer(
         })
       );
       await batch.commit();
+      invalidatePublicCatalogCache(['learningModules', 'catalogState']);
       return;
     }
     await deleteDoc(doc(db, 'learningModules', moduleId));
+    invalidatePublicCatalogCache(['learningModules', 'catalogState']);
     if (officerUid) {
       await recordCatalogChange(officerUid, {
         addInitialized: ['learningModules'],
@@ -1467,6 +1740,7 @@ export async function saveEcologyEntryOfficer(
       })
     );
     await batch.commit();
+    invalidatePublicCatalogCache(['ecologyEntries', 'catalogState']);
     return { ...entry, id };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `ecologyEntries/${id}`);
@@ -1504,9 +1778,11 @@ export async function deleteEcologyEntryOfficer(
         })
       );
       await batch.commit();
+      invalidatePublicCatalogCache(['ecologyEntries', 'catalogState']);
       return;
     }
     await deleteDoc(doc(db, 'ecologyEntries', entryId));
+    invalidatePublicCatalogCache(['ecologyEntries', 'catalogState']);
     if (officerUid) {
       await recordCatalogChange(officerUid, {
         addInitialized: ['ecologyEntries'],
@@ -1576,6 +1852,7 @@ export async function saveQuizQuestionOfficer(
       })
     );
     await batch.commit();
+    invalidatePublicCatalogCache(['quizQuestions', 'catalogState']);
     return {
       id,
       order: safeOrder,
@@ -1620,9 +1897,11 @@ export async function deleteQuizQuestionOfficer(
         })
       );
       await batch.commit();
+      invalidatePublicCatalogCache(['quizQuestions', 'catalogState']);
       return;
     }
     await deleteDoc(doc(db, 'quizQuestions', questionId));
+    invalidatePublicCatalogCache(['quizQuestions', 'catalogState']);
     if (officerUid) {
       await recordCatalogChange(officerUid, {
         addInitialized: ['quizQuestions'],
@@ -1673,6 +1952,7 @@ export async function addGalleryPhotoOfficer(
       })
     );
     await batch.commit();
+    invalidatePublicCatalogCache(['galleryPhotos', 'catalogState']);
     return { ...photo, id, createdBy: officerUid };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `galleryPhotos/${id}`);
@@ -1708,9 +1988,11 @@ export async function deleteGalleryPhotoOfficer(
         })
       );
       await batch.commit();
+      invalidatePublicCatalogCache(['galleryPhotos', 'catalogState']);
       return;
     }
     await deleteDoc(doc(db, 'galleryPhotos', photoId));
+    invalidatePublicCatalogCache(['galleryPhotos', 'catalogState']);
     if (officerUid) {
       await recordCatalogChange(officerUid, {
         addInitialized: ['galleryPhotos'],
@@ -1795,6 +2077,7 @@ export async function saveHandbookItemOfficer(
       })
     );
     await batch.commit();
+    invalidatePublicCatalogCache(['handbookItems', 'catalogState']);
     return {
       id,
       category,
@@ -1840,9 +2123,11 @@ export async function deleteHandbookItemOfficer(
         })
       );
       await batch.commit();
+      invalidatePublicCatalogCache(['handbookItems', 'catalogState']);
       return;
     }
     await deleteDoc(doc(db, 'handbookItems', itemId));
+    invalidatePublicCatalogCache(['handbookItems', 'catalogState']);
     if (officerUid) {
       await recordCatalogChange(officerUid, {
         addInitialized: ['handbookItems'],
@@ -1881,6 +2166,7 @@ export async function saveBookingRulesConfigOfficer(
 
   try {
     await setDoc(doc(db, 'bookingRules', 'global'), payload);
+    invalidatePublicCatalogCache(['bookingRules']);
     return {
       id: 'global',
       headerTitle,
@@ -1934,6 +2220,13 @@ export function formatFirestoreErrorMessage(error: unknown): string {
   }
 
   const lower = parsedError.toLowerCase();
+  if (
+    lower.includes('resource-exhausted') ||
+    lower.includes('quota limit exceeded') ||
+    lower.includes('quota exceeded')
+  ) {
+    return 'โควตาการอ่านข้อมูลฟรีรายวันของฐานข้อมูล Firestore เต็มชั่วคราว ระบบจะรีเซ็ตโควตาอัตโนมัติในวันถัดไป (เวลาเที่ยงคืน Pacific หรือประมาณ 15:00 น. เวลาไทย) หรือสามารถอัปเกรดแผนฐานข้อมูลใน Firebase Console';
+  }
   if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied')) {
     return parsedPath
       ? `ไม่มีสิทธิ์เข้าถึงหรือแก้ไขข้อมูล (${parsedPath}) กรุณาตรวจสอบว่าได้เข้าสู่ระบบด้วยอีเมลเจ้าหน้าที่ที่ได้รับอนุญาตแล้ว`
@@ -2241,27 +2534,27 @@ export async function fetchFirestoreCollectionStats(): Promise<FirestoreCollecti
       scheduleDoc,
       bookingsSnap,
     ] = await Promise.all([
-      getDocs(query(collection(db, 'trails'), limit(100))),
-      getDocs(query(collection(db, 'learningModules'), limit(100))),
-      getDocs(query(collection(db, 'handbookItems'), limit(150))),
-      getDocs(query(collection(db, 'ecologyEntries'), limit(100))),
-      getDocs(query(collection(db, 'quizQuestions'), limit(100))),
-      getDocs(query(collection(db, 'galleryPhotos'), limit(200))),
+      getCountFromServer(collection(db, 'trails')),
+      getCountFromServer(collection(db, 'learningModules')),
+      getCountFromServer(collection(db, 'handbookItems')),
+      getCountFromServer(collection(db, 'ecologyEntries')),
+      getCountFromServer(collection(db, 'quizQuestions')),
+      getCountFromServer(collection(db, 'galleryPhotos')),
       getDoc(doc(db, 'bookingRules', 'global')),
       getDoc(doc(db, 'bookingSettings', 'global')),
-      getDocs(query(collection(db, 'bookings'), limit(1000))),
+      getCountFromServer(collection(db, 'bookings')),
     ]);
 
     return {
-      trails: trailsSnap.size,
-      learningModules: modulesSnap.size,
-      handbookItems: handbookSnap.size,
-      ecologyEntries: ecologySnap.size,
-      quizQuestions: quizSnap.size,
-      galleryPhotos: gallerySnap.size,
+      trails: trailsSnap.data().count,
+      learningModules: modulesSnap.data().count,
+      handbookItems: handbookSnap.data().count,
+      ecologyEntries: ecologySnap.data().count,
+      quizQuestions: quizSnap.data().count,
+      galleryPhotos: gallerySnap.data().count,
       hasBookingRules: rulesDoc.exists(),
       hasBookingSchedule: scheduleDoc.exists(),
-      bookings: bookingsSnap.size,
+      bookings: bookingsSnap.data().count,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'firestore_stats');
@@ -2466,6 +2759,7 @@ export async function seedDefaultParkDataOfficer(
     });
 
     await commitWriteOpsInChunks(ops);
+    invalidatePublicCatalogCache();
 
     return {
       createdCount,
@@ -2685,6 +2979,7 @@ export async function restoreSettingsFromBackupOfficer(
       }
       await batch.commit();
     }
+    invalidatePublicCatalogCache();
 
     return {
       trailsCount: trails.length,

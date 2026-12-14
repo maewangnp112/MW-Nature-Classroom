@@ -191,6 +191,11 @@ export const BookingSection: React.FC<Props> = ({
 
   useEffect(() => {
     if (!selectedTrail || !selectedDate) return;
+    if (isTrailWalkInNoBooking(selectedTrail)) {
+      setBookedCount(0);
+      setSlotBookedCounts({});
+      return;
+    }
     let active = true;
     fetchDailyQuotaDetail(selectedTrail.id, selectedDate)
       .then((detail) => {
@@ -208,10 +213,15 @@ export const BookingSection: React.FC<Props> = ({
     return () => {
       active = false;
     };
-  }, [selectedTrail?.id, selectedDate]);
+  }, [selectedTrail?.id, selectedTrail?.requiresBooking, selectedTrail?.trailCategory, selectedDate]);
 
   useEffect(() => {
     if (!selectedTrail || !calendarMonth) return;
+    if (isTrailWalkInNoBooking(selectedTrail)) {
+      setMonthlyQuotas({});
+      setLoadingCalendar(false);
+      return;
+    }
     let active = true;
     setLoadingCalendar(true);
     fetchMonthlyQuotas(selectedTrail.id, calendarMonth)
@@ -227,7 +237,7 @@ export const BookingSection: React.FC<Props> = ({
     return () => {
       active = false;
     };
-  }, [selectedTrail?.id, calendarMonth]);
+  }, [selectedTrail?.id, selectedTrail?.requiresBooking, selectedTrail?.trailCategory, calendarMonth]);
 
   const todayIso = formatLocalDateIso();
 
