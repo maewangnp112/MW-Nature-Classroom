@@ -35,7 +35,6 @@ import {
 } from './data/defaultParkData';
 import {
   FIRESTORE_QUOTA_EVENT,
-  FIRESTORE_UPGRADE_CONSOLE_URL,
   formatFirebaseAuthError,
   signInWithGoogle,
   signOutGoogle,
@@ -370,8 +369,8 @@ export default function App() {
             <div className="absolute inset-0 bg-gradient-to-b from-[#20372F]/55 via-[#20372F]/35 to-[#20372F]/65" />
           </div>
 
-          {/* Google Maps Platform Demo Quota Banner */}
-          {mapsQuotaExceeded && (
+          {/* Google Maps Platform Demo Quota Banner (Staff Only) */}
+          {mapsQuotaExceeded && user && isAdmin && activeView === 'staff' && (
             <div className="no-print bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
               <span>
                 Google Maps Platform quota reached. If you are the app owner, visit{' '}
@@ -385,32 +384,6 @@ export default function App() {
                 </a>{' '}
                 for instructions to update your account.
               </span>
-            </div>
-          )}
-
-          {/* Firestore Free-Tier Daily Quota Banner */}
-          {firestoreQuotaExceeded && (
-            <div className="no-print bg-amber-50 border-b border-amber-300 text-amber-950 px-4 py-2.5 text-xs sm:text-sm text-center sticky top-0 z-50 shadow-xs flex flex-wrap items-center justify-center gap-2">
-              <span>
-                โควตาการอ่านข้อมูลฟรีรายวันของฐานข้อมูล Firestore เต็มชั่วคราว (ระบบแสดงข้อมูลแคชให้ใช้งานต่อได้ และโควตาจะรีเซ็ตอัตโนมัติเวลาเที่ยงคืน Pacific / ~15:00 น. เวลาไทย)
-              </span>
-              {isAdmin && (
-                <a
-                  href={FIRESTORE_UPGRADE_CONSOLE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline font-semibold text-amber-900 hover:text-amber-700 whitespace-nowrap"
-                >
-                  ตรวจสอบโควตา / อัปเกรดใน Firebase Console →
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => setFirestoreQuotaExceeded(false)}
-                className="px-2 py-0.5 rounded border border-amber-400 text-[11px] font-semibold hover:bg-amber-100"
-              >
-                ปิดแจ้งเตือน
-              </button>
             </div>
           )}
 
@@ -550,6 +523,8 @@ export default function App() {
                 signingIn={signingIn}
                 authError={authError}
                 onClearAuthError={() => setAuthError(null)}
+                firestoreQuotaExceeded={firestoreQuotaExceeded}
+                onDismissFirestoreQuota={() => setFirestoreQuotaExceeded(false)}
                 trails={trails}
                 modules={modules}
                 handbookItems={handbookItems}

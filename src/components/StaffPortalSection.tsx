@@ -39,6 +39,7 @@ import {
   PARK_OFFICIAL_INFO,
 } from '../data/defaultParkData';
 import { useAutocompleteSuggestions } from '../hooks/useAutocompleteSuggestions';
+import { FIRESTORE_UPGRADE_CONSOLE_URL } from '../services/firebase';
 import {
   addGalleryPhotoOfficer,
   deleteBookingOfficer,
@@ -113,6 +114,8 @@ interface Props {
   signingIn?: boolean;
   authError?: string | null;
   onClearAuthError?: () => void;
+  firestoreQuotaExceeded?: boolean;
+  onDismissFirestoreQuota?: () => void;
   trails: Trail[];
   modules: LearningModule[];
   handbookItems: NatureHandbookItem[];
@@ -174,6 +177,8 @@ export const StaffPortalSection: React.FC<Props> = ({
   signingIn = false,
   authError = null,
   onClearAuthError,
+  firestoreQuotaExceeded = false,
+  onDismissFirestoreQuota,
   trails,
   modules,
   handbookItems,
@@ -1325,6 +1330,44 @@ export const StaffPortalSection: React.FC<Props> = ({
                 onClick={onClearAuthError}
                 aria-label="ปิดข้อความแจ้งเตือน"
                 className="text-red-500 hover:text-red-800 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {firestoreQuotaExceeded && (
+          <div
+            role="alert"
+            className="p-4 rounded-xl border bg-amber-50 border-amber-300 text-amber-950 text-xs flex flex-wrap items-start justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 flex-1 min-w-[240px]">
+              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  โควตาการอ่านข้อมูลฟรีรายวันของฐานข้อมูล Firestore เต็มชั่วคราว
+                </p>
+                <p className="text-amber-900/90 leading-relaxed">
+                  ระบบแสดงข้อมูลแคชให้ใช้งานต่อได้ และโควตาจะรีเซ็ตอัตโนมัติในวันถัดไป (เวลาเที่ยงคืน Pacific / ประมาณ 15:00 น. เวลาไทย){' '}
+                  <a
+                    href={FIRESTORE_UPGRADE_CONSOLE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 underline font-semibold text-amber-950 hover:text-amber-800"
+                  >
+                    <span>ตรวจสอบโควตา / อัปเกรดใน Firebase Console</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </p>
+              </div>
+            </div>
+            {onDismissFirestoreQuota && (
+              <button
+                type="button"
+                onClick={onDismissFirestoreQuota}
+                aria-label="ปิดข้อความแจ้งเตือนโควตา"
+                className="text-amber-700 hover:text-amber-950 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
