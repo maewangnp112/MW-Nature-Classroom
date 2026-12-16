@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -6,11 +6,15 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   ExternalLink,
   HeartPulse,
   Mountain,
+  Pause,
   Phone,
+  Play,
   Receipt,
 } from 'lucide-react';
 import {
@@ -84,18 +88,156 @@ export const NatureClassroomSection: React.FC<Props> = ({
     handbookItems && handbookItems.length > 0
       ? handbookItems
       : DEFAULT_HANDBOOK_ITEMS;
-  const prepItems = activeHandbook
-    .filter((item) => item.category === 'prep')
-    .sort((a, b) => a.order - b.order);
-  const firstAidItems = activeHandbook
-    .filter((item) => item.category === 'firstaid')
-    .sort((a, b) => a.order - b.order);
-  const survivalItems = activeHandbook
-    .filter((item) => item.category === 'survival')
-    .sort((a, b) => a.order - b.order);
-  const checklistItems = activeHandbook
-    .filter((item) => item.category === 'checklist')
-    .sort((a, b) => a.order - b.order);
+  const prepItems = useMemo(
+    () =>
+      activeHandbook
+        .filter((item) => item.category === 'prep')
+        .sort((a, b) => a.order - b.order),
+    [activeHandbook]
+  );
+  const firstAidItems = useMemo(
+    () =>
+      activeHandbook
+        .filter((item) => item.category === 'firstaid')
+        .sort((a, b) => a.order - b.order),
+    [activeHandbook]
+  );
+  const survivalItems = useMemo(
+    () =>
+      activeHandbook
+        .filter((item) => item.category === 'survival')
+        .sort((a, b) => a.order - b.order),
+    [activeHandbook]
+  );
+  const checklistItems = useMemo(
+    () =>
+      activeHandbook
+        .filter((item) => item.category === 'checklist')
+        .sort((a, b) => a.order - b.order),
+    [activeHandbook]
+  );
+
+  const carouselItems = useMemo(
+    () => [
+      ...prepItems.map((item) => ({
+        ...item,
+        cat: 'prep' as GuideTab,
+        catLabel: 'การเตรียมตัวและอุปกรณ์',
+      })),
+      ...firstAidItems.map((item) => ({
+        ...item,
+        cat: 'firstaid' as GuideTab,
+        catLabel: 'การปฐมพยาบาลเบื้องต้น',
+      })),
+      ...survivalItems.map((item) => ({
+        ...item,
+        cat: 'survival' as GuideTab,
+        catLabel: 'การดำรงชีพในป่า',
+      })),
+    ],
+    [prepItems, firstAidItems, survivalItems]
+  );
+
+  const categoryStartIndex: Record<GuideTab, number> = useMemo(
+    () => ({
+      prep: prepItems.length > 0 ? 0 : -1,
+      firstaid: firstAidItems.length > 0 ? prepItems.length : -1,
+      survival:
+        survivalItems.length > 0
+          ? prepItems.length + firstAidItems.length
+          : -1,
+    }),
+    [prepItems.length, firstAidItems.length, survivalItems.length]
+  );
+
+  const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [isAutoPlayPaused, setIsAutoPlayPaused] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+    return false;
+  });
+  const [isUserInteracting, setIsUserInteracting] = useState(false);
+
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const cardRefs = useRef<(HTMLElement | null)[]>([]);
+  const programmaticScrollUntilRef = useRef(0);
+
+  const scrollToSlide = (targetIdx: number) => {
+    const total = carouselItems.length;
+    if (total === 0) return;
+    const normalizedIdx = ((targetIdx % total) + total) % total;
+    setActiveSlideIdx(normalizedIdx);
+    const targetItem = carouselItems[normalizedIdx];
+    if (targetItem) {
+      setGuideTab(targetItem.cat);
+    }
+
+    const track = trackRef.current;
+    const card = cardRefs.current[normalizedIdx];
+    if (track && card) {
+      const maxScrollLeft = Math.max(0, track.scrollWidth - track.clientWidth);
+      const nextLeft = Math.min(Math.max(0, card.offsetLeft), maxScrollLeft);
+      programmaticScrollUntilRef.current = Date.now() + 650;
+      track.scrollTo({ left: nextLeft, behavior: 'smooth' });
+    }
+  };
+
+  const handleSelectCategoryTab = (tab: GuideTab) => {
+    setGuideTab(tab);
+    const startIdx = categoryStartIndex[tab];
+    if (startIdx >= 0) {
+      scrollToSlide(startIdx);
+    }
+  };
+
+  const handleTrackScroll = () => {
+    if (Date.now() < programmaticScrollUntilRef.current) return;
+    const track = trackRef.current;
+    if (!track || carouselItems.length === 0) return;
+
+    const currentLeft = track.scrollLeft;
+    let bestIdx = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < carouselItems.length; i++) {
+      const card = cardRefs.current[i];
+      if (!card) continue;
+      const dist = Math.abs(card.offsetLeft - currentLeft);
+      if (dist < bestDistance) {
+        bestDistance = dist;
+        bestIdx = i;
+      }
+    }
+
+    if (bestIdx !== activeSlideIdx) {
+      setActiveSlideIdx(bestIdx);
+      const matched = carouselItems[bestIdx];
+      if (matched) {
+        setGuideTab(matched.cat);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (carouselItems.length === 0) {
+      setActiveSlideIdx(0);
+      return;
+    }
+    if (activeSlideIdx >= carouselItems.length) {
+      setActiveSlideIdx(0);
+    }
+  }, [carouselItems.length, activeSlideIdx]);
+
+  useEffect(() => {
+    if (isAutoPlayPaused || isUserInteracting || carouselItems.length <= 1) {
+      return;
+    }
+    const timerId = window.setInterval(() => {
+      const nextIdx = (activeSlideIdx + 1) % carouselItems.length;
+      scrollToSlide(nextIdx);
+    }, 4500);
+    return () => window.clearInterval(timerId);
+  }, [isAutoPlayPaused, isUserInteracting, activeSlideIdx, carouselItems.length]);
 
   const [selectedEcologyId, setSelectedEcologyId] = useState<string>(
     entries[0]?.id || ''
@@ -290,99 +432,226 @@ export const NatureClassroomSection: React.FC<Props> = ({
             </p>
           </div>
 
-          {/* Interactive Tabs Control */}
-          <div
-            role="tablist"
-            aria-label="หมวดคู่มือห้องเรียน"
-            className="inline-flex flex-wrap gap-1 p-1.5 rounded-full bg-white border border-[#518E45]/30"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={guideTab === 'prep'}
-              onClick={() => setGuideTab('prep')}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap ${
-                guideTab === 'prep'
-                  ? 'bg-[#20372F] text-[#F1CA30]'
-                  : 'text-[#20372F] hover:text-[#518E45]'
-              }`}
+          {/* Category Tabs & Carousel Toolbar */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div
+              role="tablist"
+              aria-label="หมวดคู่มือห้องเรียน"
+              className="inline-flex flex-wrap gap-1 p-1.5 rounded-full bg-white border border-[#518E45]/30 self-start"
             >
-              <Backpack className="w-4 h-4" />
-              <span>การเตรียมตัวและอุปกรณ์</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={guideTab === 'prep'}
+                onClick={() => handleSelectCategoryTab('prep')}
+                className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  guideTab === 'prep'
+                    ? 'bg-[#20372F] text-[#F1CA30]'
+                    : 'text-[#20372F] hover:text-[#518E45]'
+                }`}
+              >
+                <Backpack className="w-4 h-4 shrink-0" />
+                <span>การเตรียมตัวและอุปกรณ์</span>
+              </button>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={guideTab === 'firstaid'}
-              onClick={() => setGuideTab('firstaid')}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap ${
-                guideTab === 'firstaid'
-                  ? 'bg-[#20372F] text-[#F1CA30]'
-                  : 'text-[#20372F] hover:text-[#518E45]'
-              }`}
-            >
-              <HeartPulse className="w-4 h-4" />
-              <span>การปฐมพยาบาลเบื้องต้น</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={guideTab === 'firstaid'}
+                onClick={() => handleSelectCategoryTab('firstaid')}
+                className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  guideTab === 'firstaid'
+                    ? 'bg-[#20372F] text-[#F1CA30]'
+                    : 'text-[#20372F] hover:text-[#518E45]'
+                }`}
+              >
+                <HeartPulse className="w-4 h-4 shrink-0" />
+                <span>การปฐมพยาบาลเบื้องต้น</span>
+              </button>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={guideTab === 'survival'}
-              onClick={() => setGuideTab('survival')}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap ${
-                guideTab === 'survival'
-                  ? 'bg-[#20372F] text-[#F1CA30]'
-                  : 'text-[#20372F] hover:text-[#518E45]'
-              }`}
-            >
-              <Compass className="w-4 h-4" />
-              <span>การดำรงชีพในป่า</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={guideTab === 'survival'}
+                onClick={() => handleSelectCategoryTab('survival')}
+                className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  guideTab === 'survival'
+                    ? 'bg-[#20372F] text-[#F1CA30]'
+                    : 'text-[#20372F] hover:text-[#518E45]'
+                }`}
+              >
+                <Compass className="w-4 h-4 shrink-0" />
+                <span>การดำรงชีพในป่า</span>
+              </button>
+            </div>
+
+            {carouselItems.length > 0 && (
+              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                <span className="font-mono text-xs font-semibold text-[#20372F]/80 tabular-nums px-2">
+                  {String(activeSlideIdx + 1).padStart(2, '0')} /{' '}
+                  {String(carouselItems.length).padStart(2, '0')}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setIsAutoPlayPaused((prev) => !prev)}
+                  aria-label={
+                    isAutoPlayPaused
+                      ? 'เล่นสไลด์อัตโนมัติ'
+                      : 'หยุดเลื่อนสไลด์ชั่วคราว'
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white border border-[#518E45]/35 text-xs font-semibold text-[#20372F] hover:border-[#20372F] transition-colors whitespace-nowrap shrink-0"
+                >
+                  {isAutoPlayPaused ? (
+                    <>
+                      <Play className="w-3.5 h-3.5 text-[#518E45]" />
+                      <span>เล่นต่อ</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="w-3.5 h-3.5 text-[#518E45]" />
+                      <span>พักสไลด์</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="inline-flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => scrollToSlide(activeSlideIdx - 1)}
+                    aria-label="เลื่อนดูหัวข้อก่อนหน้า"
+                    className="w-9 h-9 rounded-full bg-white border border-[#518E45]/35 text-[#20372F] hover:bg-[#20372F] hover:text-[#F1CA30] hover:border-[#20372F] transition-colors inline-flex items-center justify-center shrink-0"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSlide(activeSlideIdx + 1)}
+                    aria-label="เลื่อนดูหัวข้อถัดไป"
+                    className="w-9 h-9 rounded-full bg-white border border-[#518E45]/35 text-[#20372F] hover:bg-[#20372F] hover:text-[#F1CA30] hover:border-[#20372F] transition-colors inline-flex items-center justify-center shrink-0"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Panel 1: Preparation & Gear */}
-          {guideTab === 'prep' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7 grid grid-cols-1 gap-4">
-                {prepItems.map((item) => (
-                  <article
-                    key={item.id}
-                    className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex flex-col gap-3"
-                  >
-                    {item.imageUrl && (
-                      <div className="w-40 sm:w-44 h-24 sm:h-28 rounded-lg overflow-hidden border border-[#518E45]/30 bg-[#F9F6EB]">
-                        <SafeImage
-                          src={item.imageUrl}
-                          alt={item.title}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    )}
-                    <div className="space-y-1">
-                      <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                        {item.title}
-                      </h3>
-                      <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
-                        {item.detail}
-                      </p>
-                    </div>
-                  </article>
-                ))}
+          {/* Interactive 3-Category Carousel */}
+          <div
+            role="region"
+            aria-roledescription="carousel"
+            aria-label="สไลด์หัวข้อคู่มือห้องเรียนธรรมชาติ"
+            onMouseEnter={() => setIsUserInteracting(true)}
+            onMouseLeave={() => setIsUserInteracting(false)}
+            onFocus={() => setIsUserInteracting(true)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setIsUserInteracting(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            {carouselItems.length === 0 ? (
+              <div className="rounded-xl bg-white p-8 border border-[#518E45]/30 text-center text-sm text-[#20372F]/70">
+                ยังไม่มีหัวข้อคู่มือห้องเรียนธรรมชาติในขณะนี้
               </div>
+            ) : (
+              <>
+                <div
+                  ref={trackRef}
+                  onScroll={handleTrackScroll}
+                  className="relative flex gap-5 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {carouselItems.map((item, idx) => {
+                    const isActive = idx === activeSlideIdx;
+                    return (
+                      <article
+                        key={item.id}
+                        ref={(el) => {
+                          cardRefs.current[idx] = el;
+                        }}
+                        onClick={() => scrollToSlide(idx)}
+                        className={`shrink-0 snap-start w-[86%] sm:w-[calc(50%-0.625rem)] lg:w-[calc(33.333%-0.834rem)] rounded-xl bg-white p-5 sm:p-6 border flex flex-col gap-3.5 cursor-pointer transition-all ${
+                          isActive
+                            ? 'border-[#20372F] shadow-md ring-1 ring-[#20372F]/15'
+                            : 'border-[#518E45]/30 hover:border-[#518E45]'
+                        }`}
+                      >
+                        {item.imageUrl && (
+                          <div className="w-full h-36 sm:h-40 rounded-lg overflow-hidden border border-[#518E45]/25 bg-[#F9F6EB] shrink-0">
+                            <SafeImage
+                              src={item.imageUrl}
+                              alt={item.title}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        )}
 
-              <aside className="lg:col-span-5 rounded-xl bg-[#20372F] text-[#F9F6EB] p-6 sm:p-8 space-y-5 shadow-md border border-[#518E45]/45">
-                <div className="flex items-center justify-between">
+                        <div className="space-y-1.5 flex-1">
+                          <p className="text-xs font-semibold text-[#518E45] flex items-center gap-1.5">
+                            <span>{item.catLabel}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums">
+                              {String(idx + 1).padStart(2, '0')}/
+                              {String(carouselItems.length).padStart(2, '0')}
+                            </span>
+                          </p>
+                          <h3 className="font-display font-semibold text-lg text-[#20372F]">
+                            {item.title}
+                          </h3>
+                          <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
+                            {item.detail}
+                          </p>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className="flex flex-wrap items-center justify-center gap-1.5 pt-1"
+                  aria-label="ตัวบ่งชี้ตำแหน่งสไลด์"
+                >
+                  {carouselItems.map((item, idx) => {
+                    const isActive = idx === activeSlideIdx;
+                    return (
+                      <button
+                        key={`dot-${item.id}`}
+                        type="button"
+                        onClick={() => scrollToSlide(idx)}
+                        aria-label={`ไปยังหัวข้อที่ ${idx + 1}: ${item.title}`}
+                        aria-current={isActive ? 'true' : undefined}
+                        className={`h-2 rounded-full transition-all ${
+                          isActive
+                            ? 'w-7 bg-[#20372F]'
+                            : 'w-2 bg-[#518E45]/35 hover:bg-[#518E45]/70'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Companion Strip: Pre-hike Checklist + Emergency Contact */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch pt-2">
+            <aside className="lg:col-span-7 rounded-xl bg-[#20372F] text-[#F9F6EB] p-6 sm:p-7 flex flex-col justify-between gap-5 shadow-md border border-[#518E45]/45">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
                   <h3 className="font-display font-bold text-xl text-[#F1CA30]">
                     เช็กลิสต์ก่อนออกเดิน
                   </h3>
-                  <CheckCircle2 className="w-6 h-6 text-[#F1CA30]" />
+                  <CheckCircle2 className="w-6 h-6 text-[#F1CA30] shrink-0" />
                 </div>
-                <ul className="space-y-3 text-sm text-[#F9F6EB]">
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 text-sm text-[#F9F6EB]">
                   {checklistItems.map((item) => (
-                    <li key={item.id} className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                    <li
+                      key={item.id}
+                      className="flex items-start justify-between gap-2.5"
+                    >
+                      <div className="flex items-start gap-2 flex-1 min-w-0">
                         <CheckCircle2 className="w-4 h-4 text-[#F1CA30] shrink-0 mt-0.5" />
                         <span>
                           {item.title}
@@ -390,7 +659,7 @@ export const NatureClassroomSection: React.FC<Props> = ({
                         </span>
                       </div>
                       {item.imageUrl && (
-                        <div className="w-11 h-11 rounded-md overflow-hidden border border-[#F1CA30]/50 bg-[#162721] shrink-0">
+                        <div className="w-10 h-10 rounded-md overflow-hidden border border-[#F1CA30]/50 bg-[#162721] shrink-0">
                           <SafeImage
                             src={item.imageUrl}
                             alt={item.title}
@@ -401,57 +670,29 @@ export const NatureClassroomSection: React.FC<Props> = ({
                     </li>
                   ))}
                 </ul>
-                <button
-                  type="button"
-                  onClick={onStartBooking}
-                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#F1CA30] text-[#20372F] text-sm font-semibold hover:bg-[#F9F6EB] transition-colors"
-                >
-                  <span>พร้อมแล้ว จองเส้นทางเลย</span>
-                </button>
-              </aside>
-            </div>
-          )}
-
-          {/* Panel 2: First Aid */}
-          {guideTab === 'firstaid' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7 grid grid-cols-1 gap-4">
-                {firstAidItems.map((item) => (
-                  <article
-                    key={item.id}
-                    className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex flex-col gap-3"
-                  >
-                    {item.imageUrl && (
-                      <div className="w-40 sm:w-44 h-24 sm:h-28 rounded-lg overflow-hidden border border-[#518E45]/30 bg-[#F9F6EB]">
-                        <SafeImage
-                          src={item.imageUrl}
-                          alt={item.title}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    )}
-                    <div className="space-y-1.5">
-                      <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                        {item.title}
-                      </h3>
-                      <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
-                        {item.detail}
-                      </p>
-                    </div>
-                  </article>
-                ))}
               </div>
+              <button
+                type="button"
+                onClick={onStartBooking}
+                className="w-full sm:w-auto sm:self-start inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#F1CA30] text-[#20372F] text-sm font-semibold hover:bg-[#F9F6EB] transition-colors whitespace-nowrap"
+              >
+                <span>พร้อมแล้ว จองเส้นทางเลย</span>
+              </button>
+            </aside>
 
-              <aside className="lg:col-span-5 rounded-xl bg-[#20372F] text-[#F9F6EB] p-6 sm:p-8 space-y-4 shadow-md border border-[#518E45]/45">
-                <div className="flex items-center justify-between">
+            <aside className="lg:col-span-5 rounded-xl bg-[#20372F] text-[#F9F6EB] p-6 sm:p-7 space-y-4 shadow-md border border-[#518E45]/45 flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
                   <h3 className="font-display font-bold text-xl text-[#F1CA30]">
                     ติดต่อฉุกเฉินอุทยานฯ
                   </h3>
-                  <Phone className="w-5 h-5 text-[#F1CA30]" />
+                  <Phone className="w-5 h-5 text-[#F1CA30] shrink-0" />
                 </div>
                 <p className="text-sm text-[#F9F6EB]/90">
                   หากเกิดอุบัติเหตุหรือพบสัตว์ป่าในระยะใกล้ โปรดติดต่อเจ้าหน้าที่ทันที
                 </p>
+              </div>
+              <div className="space-y-3">
                 <div className="rounded-lg bg-[#162721] border border-[#518E45]/40 p-4 space-y-1">
                   <span className="text-xs text-[#F1CA30]">
                     ศูนย์บริการอุทยานแห่งชาติแม่วาง
@@ -468,39 +709,9 @@ export const NatureClassroomSection: React.FC<Props> = ({
                     {PARK_OFFICIAL_INFO.hotline}
                   </p>
                 </div>
-              </aside>
-            </div>
-          )}
-
-          {/* Panel 3: Forest Survival */}
-          {guideTab === 'survival' && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {survivalItems.map((item) => (
-                <article
-                  key={item.id}
-                  className="rounded-xl bg-white p-6 border border-[#518E45]/30 flex flex-col gap-3"
-                >
-                  {item.imageUrl && (
-                    <div className="w-36 h-24 rounded-lg overflow-hidden border border-[#518E45]/30 bg-[#F9F6EB]">
-                      <SafeImage
-                        src={item.imageUrl}
-                        alt={item.title}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  )}
-                  <div className="space-y-1.5">
-                    <h3 className="font-display font-semibold text-lg text-[#20372F]">
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-[#20372F]/85 leading-relaxed whitespace-pre-line">
-                      {item.detail}
-                    </p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
+              </div>
+            </aside>
+          </div>
         </div>
       </section>
 
