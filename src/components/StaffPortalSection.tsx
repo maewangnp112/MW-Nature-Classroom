@@ -12,11 +12,13 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Crop,
+  Crosshair,
   Database,
   Download,
   ExternalLink,
   FileSpreadsheet,
   FolderUp,
+  HeartPulse,
   ImagePlus,
   Leaf,
   LogOut,
@@ -36,6 +38,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_BOOKING_RULES_CONFIG,
+  DEFAULT_FIRST_AID_BAG_CONFIG,
   PARK_OFFICIAL_INFO,
 } from '../data/defaultParkData';
 import { useAutocompleteSuggestions } from '../hooks/useAutocompleteSuggestions';
@@ -44,6 +47,8 @@ import {
   addGalleryPhotoOfficer,
   deleteBookingOfficer,
   deleteEcologyEntryOfficer,
+  deleteFirstAidEquipmentOfficer,
+  deleteFirstAidTopicOfficer,
   deleteGalleryPhotoOfficer,
   deleteHandbookItemOfficer,
   deleteLearningModuleOfficer,
@@ -57,6 +62,9 @@ import {
   saveBackupSheetConfigOfficer,
   saveBookingRulesConfigOfficer,
   saveEcologyEntryOfficer,
+  saveFirstAidBagConfigOfficer,
+  saveFirstAidEquipmentOfficer,
+  saveFirstAidTopicOfficer,
   saveHandbookItemOfficer,
   saveLearningModuleOfficer,
   saveQuizQuestionOfficer,
@@ -90,6 +98,11 @@ import {
   type BookingSchedule,
   type BookingStatus,
   type EcologyEntry,
+  type FirstAidBagConfig,
+  type FirstAidEquipmentItem,
+  type FirstAidEquipmentPlacement,
+  type FirstAidStep,
+  type FirstAidTopic,
   type GalleryPhoto,
   type LearningModule,
   type NatureHandbookCategory,
@@ -119,6 +132,9 @@ interface Props {
   trails: Trail[];
   modules: LearningModule[];
   handbookItems: NatureHandbookItem[];
+  firstAidBag: FirstAidBagConfig;
+  firstAidEquipment: FirstAidEquipmentItem[];
+  firstAidTopics: FirstAidTopic[];
   ecologyEntries: EcologyEntry[];
   quizQuestions: QuizQuestion[];
   bookingRules: BookingRulesConfig;
@@ -147,6 +163,7 @@ type StaffTab =
   | 'schedule'
   | 'trails'
   | 'handbook'
+  | 'firstaid'
   | 'modules'
   | 'quiz'
   | 'rules'
@@ -156,9 +173,15 @@ type StaffTab =
 
 const HANDBOOK_CATEGORY_LABELS: Record<NatureHandbookCategory, string> = {
   prep: 'การเตรียมตัวและอุปกรณ์',
-  firstaid: 'การปฐมพยาบาลเบื้องต้น',
+  firstaid: 'การปฐมพยาบาลเบื้องต้น (แถบแยก)',
   survival: 'การดำรงชีพในป่า',
   checklist: 'เช็กลิสต์ก่อนออกเดิน',
+};
+
+const EQUIPMENT_PLACEMENT_LABELS: Record<FirstAidEquipmentPlacement, string> = {
+  left: 'ฝั่งซ้ายของกระเป๋ายา',
+  right: 'ฝั่งขวาของกระเป๋ายา',
+  bottom: 'ด้านล่างของกระเป๋ายา',
 };
 
 interface PendingConfirm {
@@ -182,6 +205,9 @@ export const StaffPortalSection: React.FC<Props> = ({
   trails,
   modules,
   handbookItems,
+  firstAidBag,
+  firstAidEquipment,
+  firstAidTopics,
   ecologyEntries,
   quizQuestions,
   bookingRules,
@@ -298,9 +324,51 @@ export const StaffPortalSection: React.FC<Props> = ({
     null
   );
 
+  // First-Aid Two-Part Editor State
+  const [bagDraft, setBagDraft] = useState<FirstAidBagConfig>(
+    firstAidBag || DEFAULT_FIRST_AID_BAG_CONFIG
+  );
+  const [savingBagConfig, setSavingBagConfig] = useState(false);
+  const [uploadingBagImage, setUploadingBagImage] = useState(false);
+  const [bagImageError, setBagImageError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (firstAidBag) {
+      setBagDraft(firstAidBag);
+    }
+  }, [firstAidBag]);
+
+  const [editingFirstAidEquipment, setEditingFirstAidEquipment] =
+    useState<FirstAidEquipmentItem | null>(null);
+  const [savingFirstAidEquipment, setSavingFirstAidEquipment] = useState(false);
+  const [uploadingFirstAidEquipImage, setUploadingFirstAidEquipImage] =
+    useState(false);
+  const [firstAidEquipImageError, setFirstAidEquipImageError] = useState<
+    string | null
+  >(null);
+
+  const [editingFirstAidTopic, setEditingFirstAidTopic] =
+    useState<FirstAidTopic | null>(null);
+  const [savingFirstAidTopic, setSavingFirstAidTopic] = useState(false);
+  const [uploadingFirstAidStepIndex, setUploadingFirstAidStepIndex] = useState<
+    number | null
+  >(null);
+  const [firstAidStepImageError, setFirstAidStepImageError] = useState<
+    string | null
+  >(null);
+
   // Unified Image Cropper Modal State
   const [cropperState, setCropperState] = useState<{
-    target: 'trail' | 'module' | 'ecology' | 'handbook' | 'gallery';
+    target:
+      | 'trail'
+      | 'module'
+      | 'ecology'
+      | 'handbook'
+      | 'gallery'
+      | 'firstAidBag'
+      | 'firstAidEquip'
+      | 'firstAidStep';
+    stepIndex?: number;
     imageSrc: string;
     title: string;
     recommendedPresetId: string;
@@ -477,7 +545,7 @@ export const StaffPortalSection: React.FC<Props> = ({
         ? `ระบบจะอัปเดตข้อมูลล่าสุด (รายชื่อผู้จองทั้งหมดทุกวัน + การตั้งค่าระบบครบทั้ง 8 หมวด) ลงในไฟล์ Google Sheet สำรองข้อมูล (${backupConfig.spreadsheetId})`
         : `ระบบจะสร้างไฟล์ Google Sheet ใหม่ใน Google Drive ของเจ้าหน้าที่ (${user.email}) เพื่อเก็บสำรองข้อมูลการตั้งค่าและรายชื่อนักท่องเที่ยวทั้งหมด`,
       details: [
-        `ประกอบด้วย 9 แผ่นงาน: รายชื่อผู้จองทั้งหมด, เส้นทาง, บทเรียน, คู่มือห้องเรียน, กฎระเบียบใบจอง, ข้อสอบ, ตารางวัน-เวลาจอง, สารานุกรมสิ่งมีชีวิต, คลังภาพกิจกรรม`,
+        `ประกอบด้วย 11 แผ่นงาน: รายชื่อผู้จองทั้งหมด, เส้นทาง, บทเรียน, คู่มือห้องเรียน, กฎระเบียบใบจอง, ข้อสอบ, ตารางวัน-เวลาจอง, สารานุกรมสิ่งมีชีวิต, คลังภาพกิจกรรม, กระเป๋ายาปฐมพยาบาล, ขั้นตอนปฐมพยาบาล`,
       ],
       confirmLabel: backupConfig?.spreadsheetId
         ? 'อัปเดตสำรองข้อมูลเดี๋ยวนี้'
@@ -492,6 +560,9 @@ export const StaffPortalSection: React.FC<Props> = ({
             trails,
             modules,
             handbookItems,
+            firstAidBag,
+            firstAidEquipment,
+            firstAidTopics,
             bookingRules,
             quizQuestions,
             bookingSchedule,
@@ -511,7 +582,7 @@ export const StaffPortalSection: React.FC<Props> = ({
         onBackupCompleted(savedCfg);
         setFeedback({
           type: 'success',
-          text: `สำรองข้อมูลทั้งหมด (${allBookings.length} รายการจอง และข้อมูลตั้งค่าครบทั้ง 8 หมวด) ลง Google Sheet เรียบร้อยแล้ว`,
+          text: `สำรองข้อมูลทั้งหมด (${allBookings.length} รายการจอง และข้อมูลตั้งค่าครบทั้ง 10 หมวด) ลง Google Sheet เรียบร้อยแล้ว`,
           linkUrl: res.spreadsheetUrl,
           linkLabel: 'เปิดไฟล์ Google Sheet สำรองข้อมูล',
         });
@@ -530,6 +601,9 @@ export const StaffPortalSection: React.FC<Props> = ({
           trails,
           modules,
           handbookItems,
+          firstAidBag,
+          firstAidEquipment,
+          firstAidTopics,
           bookingRules,
           quizQuestions,
           bookingSchedule,
@@ -547,7 +621,7 @@ export const StaffPortalSection: React.FC<Props> = ({
       URL.revokeObjectURL(url);
       setFeedback({
         type: 'success',
-        text: `ดาวน์โหลดไฟล์สำรองข้อมูลครบชุด (.json) เรียบร้อยแล้ว (${allBookings.length} รายการจอง, ${trails.length} เส้นทาง, ${modules.length} บทเรียน, ${gallery.length} ภาพ)`,
+        text: `ดาวน์โหลดไฟล์สำรองข้อมูลครบชุด (.json) เรียบร้อยแล้ว (${allBookings.length} รายการจอง, ${trails.length} เส้นทาง, ${modules.length} บทเรียน, ปฐมพยาบาล ${firstAidEquipment.length} อุปกรณ์/${firstAidTopics.length} หัวข้อ, ${gallery.length} ภาพ)`,
       });
     } catch (err) {
       setFeedback({
@@ -571,7 +645,7 @@ export const StaffPortalSection: React.FC<Props> = ({
       description: `ระบบจะอัปโหลดไฟล์สำรองข้อมูลฉบับสมบูรณ์ (เก็บทั้งการตั้งค่าทั้งหมด รูปภาพที่อัปโหลด/ครอป และรายชื่อผู้จอง) ไปเก็บไว้ใน Google Drive ของบัญชี ${user.email}`,
       details: [
         `ชื่อไฟล์: ${fileName}`,
-        `เส้นทาง ${trails.length} · บทเรียน ${modules.length} · คู่มือ ${handbookItems.length} · ข้อสอบ ${quizQuestions.length} · สารานุกรม ${ecologyEntries.length} · คลังภาพ ${gallery.length}`,
+        `เส้นทาง ${trails.length} · บทเรียน ${modules.length} · คู่มือ ${handbookItems.length} · ปฐมพยาบาล ${firstAidEquipment.length} อุปกรณ์/${firstAidTopics.length} หัวข้อ · ข้อสอบ ${quizQuestions.length} · สารานุกรม ${ecologyEntries.length} · คลังภาพ ${gallery.length}`,
       ],
       confirmLabel: 'อัปโหลดไฟล์สำรองลง Drive',
       action: async () => {
@@ -582,6 +656,9 @@ export const StaffPortalSection: React.FC<Props> = ({
             trails,
             modules,
             handbookItems,
+            firstAidBag,
+            firstAidEquipment,
+            firstAidTopics,
             bookingRules,
             quizQuestions,
             bookingSchedule,
@@ -632,6 +709,7 @@ export const StaffPortalSection: React.FC<Props> = ({
         `เส้นทางเดินป่า: ${data.trails.length} เส้นทาง`,
         `บทเรียนห้องเรียนรู้: ${data.modules.length} บทเรียน`,
         `คู่มือห้องเรียนธรรมชาติ: ${data.handbookItems.length} รายการ`,
+        `ปฐมพยาบาล (2 ส่วน): อุปกรณ์ ${data.firstAidEquipment?.length ?? 0} ชิ้น · หัวข้อขั้นตอน ${data.firstAidTopics?.length ?? 0} หัวข้อ`,
         `แบบทดสอบ: ${data.quizQuestions.length} ข้อ · สารานุกรม: ${data.ecologyEntries.length} รายการ`,
         `คลังภาพกิจกรรม: ${data.galleryPhotos.length} ภาพ + กฎระเบียบ & กำหนดวัน-เวลาจอง`,
       ],
@@ -644,7 +722,7 @@ export const StaffPortalSection: React.FC<Props> = ({
         setPendingRestoreBackup(null);
         setFeedback({
           type: 'success',
-          text: `กู้คืนข้อมูลจากไฟล์สำรองสำเร็จแล้ว (เส้นทาง ${res.trailsCount}, บทเรียน ${res.modulesCount}, คู่มือ ${res.handbookCount}, ข้อสอบ ${res.quizCount}, สารานุกรม ${res.ecologyCount}, คลังภาพ ${res.galleryCount} ภาพ)`,
+          text: `กู้คืนข้อมูลจากไฟล์สำรองสำเร็จแล้ว (เส้นทาง ${res.trailsCount}, บทเรียน ${res.modulesCount}, คู่มือ ${res.handbookCount}, อุปกรณ์กระเป๋ายา ${res.firstAidEquipmentCount}, ขั้นตอนปฐมพยาบาล ${res.firstAidTopicsCount}, ข้อสอบ ${res.quizCount}, สารานุกรม ${res.ecologyCount}, คลังภาพ ${res.galleryCount} ภาพ)`,
         });
       },
     });
@@ -1082,6 +1160,140 @@ export const StaffPortalSection: React.FC<Props> = ({
     }
   };
 
+  // ─── First-Aid Two-Part Handlers ────────────────────────────────────────────
+  const handleSaveFirstAidBagConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setSavingBagConfig(true);
+    try {
+      await saveFirstAidBagConfigOfficer(
+        {
+          title: bagDraft.title,
+          subtitle: bagDraft.subtitle,
+          bagImageUrl: bagDraft.bagImageUrl,
+        },
+        user.uid
+      );
+      await onRefreshAll();
+      await loadCollectionStats();
+      setFeedback({
+        type: 'success',
+        text: 'บันทึกข้อมูลกระเป๋ายาปฐมพยาบาลหลัก (ส่วนที่ 1) เรียบร้อยแล้ว',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'บันทึกข้อมูลกระเป๋ายาปฐมพยาบาลไม่สำเร็จ',
+      });
+    } finally {
+      setSavingBagConfig(false);
+    }
+  };
+
+  const openNewFirstAidEquipment = () => {
+    setFirstAidEquipImageError(null);
+    setEditingFirstAidEquipment({
+      id: `fa-eq-${Date.now()}`,
+      order: firstAidEquipment.length + 1,
+      name: '',
+      detail: '',
+      imageUrl: '',
+      placement: 'left',
+      anchorX: 50,
+      anchorY: 50,
+    });
+  };
+
+  const handleSaveFirstAidEquipment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingFirstAidEquipment || !user) return;
+    setSavingFirstAidEquipment(true);
+    try {
+      await saveFirstAidEquipmentOfficer(
+        {
+          ...editingFirstAidEquipment,
+          id: sanitizeId(editingFirstAidEquipment.id || `fa-eq-${Date.now()}`),
+        },
+        user.uid
+      );
+      setEditingFirstAidEquipment(null);
+      await onRefreshAll();
+      await loadCollectionStats();
+      setFeedback({
+        type: 'success',
+        text: 'บันทึกอุปกรณ์ปฐมพยาบาลและจุดโยงจากกระเป๋ายาเรียบร้อยแล้ว',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'บันทึกอุปกรณ์ปฐมพยาบาลไม่สำเร็จ',
+      });
+    } finally {
+      setSavingFirstAidEquipment(false);
+    }
+  };
+
+  const openNewFirstAidTopic = () => {
+    setFirstAidStepImageError(null);
+    setEditingFirstAidTopic({
+      id: `fa-topic-${Date.now()}`,
+      order: firstAidTopics.length + 1,
+      title: '',
+      summary: '',
+      cautionNote: '',
+      steps: [
+        {
+          order: 1,
+          title: '',
+          description: '',
+          imageUrl: '',
+        },
+      ],
+    });
+  };
+
+  const handleSaveFirstAidTopic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingFirstAidTopic || !user) return;
+    setSavingFirstAidTopic(true);
+    try {
+      await saveFirstAidTopicOfficer(
+        {
+          ...editingFirstAidTopic,
+          id: sanitizeId(editingFirstAidTopic.id || `fa-topic-${Date.now()}`),
+          steps: editingFirstAidTopic.steps.map((s, idx) => ({
+            ...s,
+            order: idx + 1,
+          })),
+        },
+        user.uid
+      );
+      setEditingFirstAidTopic(null);
+      await onRefreshAll();
+      await loadCollectionStats();
+      setFeedback({
+        type: 'success',
+        text: 'บันทึกหัวข้อและขั้นตอนการปฐมพยาบาล (ส่วนที่ 2) เรียบร้อยแล้ว',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'บันทึกหัวข้อการปฐมพยาบาลไม่สำเร็จ',
+      });
+    } finally {
+      setSavingFirstAidTopic(false);
+    }
+  };
+
   // ─── Booking Rules Editor Handlers ──────────────────────────────────────────
   const handleSaveBookingRules = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1216,6 +1428,9 @@ export const StaffPortalSection: React.FC<Props> = ({
         trails,
         modules,
         handbookItems,
+        firstAidBag,
+        firstAidEquipment,
+        firstAidTopics,
         bookingRules,
         quizQuestions,
         bookingSchedule,
@@ -1405,6 +1620,7 @@ export const StaffPortalSection: React.FC<Props> = ({
             { id: 'schedule', label: 'กำหนดวัน & เวลาเดินป่า' },
             { id: 'trails', label: 'จัดการเส้นทาง & แผนที่' },
             { id: 'handbook', label: 'คู่มือห้องเรียนธรรมชาติ' },
+            { id: 'firstaid', label: 'ปฐมพยาบาล (2 ส่วน)' },
             { id: 'modules', label: 'จัดการบทเรียนห้องเรียนรู้' },
             { id: 'quiz', label: 'แบบทดสอบรับเกียรติบัตร' },
             { id: 'rules', label: 'กฎระเบียบใบจอง' },
@@ -3442,17 +3658,27 @@ export const StaffPortalSection: React.FC<Props> = ({
                   คู่มือห้องเรียนธรรมชาติ ({handbookItems.length} รายการ)
                 </h3>
                 <p className="text-xs text-[#20372F]/75">
-                  เพิ่ม ลด หรือแก้ไขเนื้อหาการเตรียมตัว การปฐมพยาบาล การดำรงชีพในป่า และเช็กลิสต์ก่อนออกเดินหน้าเว็บไซต์
+                  เพิ่ม ลด หรือแก้ไขเนื้อหาการเตรียมตัว การดำรงชีพในป่า และเช็กลิสต์ก่อนออกเดินหน้าเว็บไซต์ (ส่วนปฐมพยาบาลถูกย้ายไปรวมไว้ที่แถบ “การปฐมพยาบาล” แล้ว)
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => openNewHandbookItem()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg hover:bg-[#20372F]/90"
-              >
-                <Plus className="w-4 h-4" />
-                <span>เพิ่มรายการคู่มือใหม่</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('firstaid')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F9F6EB] border border-[#518E45]/40 text-[#20372F] text-xs font-semibold rounded-lg hover:bg-[#518E45] hover:text-white transition-colors whitespace-nowrap"
+                >
+                  <HeartPulse className="w-4 h-4 text-[#518E45]" />
+                  <span>ไปหน้าจัดการแถบการปฐมพยาบาล (2 ส่วน)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openNewHandbookItem()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg hover:bg-[#20372F]/90 whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>เพิ่มรายการคู่มือใหม่</span>
+                </button>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 p-1 bg-white border border-[#518E45]/30 rounded-xl w-fit">
@@ -3793,6 +4019,1103 @@ export const StaffPortalSection: React.FC<Props> = ({
                     </div>
                   </div>
                 ))}
+            </div>
+          </div>
+        )}
+
+        {/* ─── TAB 3.75: MANAGE TWO-PART FIRST AID (BAG CALLOUT + TOPICS) ──── */}
+        {activeTab === 'firstaid' && (
+          <div className="space-y-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-serif font-semibold text-lg text-[#20372F] flex items-center gap-2">
+                  <HeartPulse className="w-5 h-5 text-[#518E45]" />
+                  <span>จัดการการปฐมพยาบาลเบื้องต้น (แบ่ง 2 ส่วน)</span>
+                </h3>
+                <p className="text-xs text-[#20372F]/75">
+                  ส่วนที่ 1 ตั้งค่ารูปกระเป๋ายาและอุปกรณ์ที่โยงจุดจากกระเป๋ายา · ส่วนที่ 2 ตั้งค่าหัวข้อและขั้นตอนการปฐมพยาบาลพร้อมรูปภาพ
+                </p>
+              </div>
+            </div>
+
+            {/* ── Part 1A: Central First-Aid Bag Config ─────────────────────── */}
+            <form
+              onSubmit={handleSaveFirstAidBagConfig}
+              className="bg-white border border-[#518E45]/35 rounded-xl p-6 space-y-4 shadow-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
+                <div>
+                  <h4 className="font-serif font-semibold text-base text-[#20372F]">
+                    ส่วนที่ 1 · ภาพกระเป๋ายาตรงกลาง &amp; หัวข้อแผนภาพอุปกรณ์
+                  </h4>
+                  <p className="text-[11px] text-[#20372F]/70">
+                    อัปโหลดภาพกระเป๋ายาของอุทยานฯ เพื่อให้รายการอุปกรณ์ด้านล่างโยงเส้นจุดชี้มาที่ตำแหน่งในกระเป๋านี้
+                  </p>
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingBagConfig || uploadingBagImage}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg hover:bg-[#518E45] hover:text-white disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>
+                    {savingBagConfig ? 'กำลังบันทึก...' : 'บันทึกกระเป๋ายาหลัก'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div className="lg:col-span-5 space-y-2.5">
+                  <div className="w-full aspect-[4/3] rounded-xl overflow-hidden border-2 border-[#20372F]/75 bg-[#162721]">
+                    <SafeImage
+                      src={bagDraft.bagImageUrl}
+                      alt={bagDraft.title || 'ภาพกระเป๋ายาปฐมพยาบาล'}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-bold rounded-lg hover:bg-[#518E45] hover:text-white transition-colors cursor-pointer">
+                      <ImagePlus className="w-4 h-4" />
+                      <span>
+                        {uploadingBagImage
+                          ? 'กำลังโหลดรูปภาพ...'
+                          : 'อัปโหลดและครอปภาพกระเป๋ายา'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingBagImage}
+                        className="sr-only"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          setBagImageError(null);
+                          setUploadingBagImage(true);
+                          try {
+                            const rawDataUrl = await readImageFileAsDataUrl(file);
+                            setCropperState({
+                              target: 'firstAidBag',
+                              imageSrc: rawDataUrl,
+                              title: 'ครอปภาพกระเป๋ายาปฐมพยาบาลตรงกลาง',
+                              recommendedPresetId: '4:3',
+                              maxWidth: 960,
+                              maxChars: 240000,
+                              outputMode: 'dataUrl',
+                            });
+                          } catch (err) {
+                            setBagImageError(
+                              err instanceof Error
+                                ? err.message
+                                : 'ไม่สามารถอ่านรูปภาพได้'
+                            );
+                          } finally {
+                            setUploadingBagImage(false);
+                          }
+                        }}
+                      />
+                    </label>
+                    {bagDraft.bagImageUrl?.startsWith('data:image/') && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCropperState({
+                            target: 'firstAidBag',
+                            imageSrc: bagDraft.bagImageUrl,
+                            title: 'ครอปภาพกระเป๋ายาปฐมพยาบาลตรงกลาง',
+                            recommendedPresetId: '4:3',
+                            maxWidth: 960,
+                            maxChars: 240000,
+                            outputMode: 'dataUrl',
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/35 rounded-lg text-xs font-semibold text-[#20372F]"
+                      >
+                        <Crop className="w-3.5 h-3.5" />
+                        <span>ครอปภาพเดิม</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBagDraft((prev) => ({
+                          ...prev,
+                          bagImageUrl: DEFAULT_FIRST_AID_BAG_CONFIG.bagImageUrl,
+                        }))
+                      }
+                      className="text-[11px] text-[#518E45] hover:underline font-medium"
+                    >
+                      ใช้ภาพกระเป๋ายามาตรฐาน
+                    </button>
+                  </div>
+                  {bagImageError && (
+                    <p className="text-[11px] text-red-700 font-medium">
+                      {bagImageError}
+                    </p>
+                  )}
+                </div>
+
+                <div className="lg:col-span-7 space-y-3">
+                  <div>
+                    <label className="block text-xs font-medium text-[#20372F] mb-1">
+                      หัวข้อแผนภาพกระเป๋ายา *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={200}
+                      value={bagDraft.title}
+                      onChange={(e) =>
+                        setBagDraft({ ...bagDraft, title: e.target.value })
+                      }
+                      className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#20372F] mb-1">
+                      คำอธิบายย่อยใต้หัวข้อ
+                    </label>
+                    <textarea
+                      rows={2}
+                      maxLength={400}
+                      value={bagDraft.subtitle}
+                      onChange={(e) =>
+                        setBagDraft({ ...bagDraft, subtitle: e.target.value })
+                      }
+                      className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#20372F] mb-1">
+                      หรือระบุ URL รูปภาพกระเป๋ายา (กรณีไม่ได้อัปโหลดไฟล์)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={1000}
+                      value={
+                        bagDraft.bagImageUrl?.startsWith('data:image/')
+                          ? ''
+                          : bagDraft.bagImageUrl || ''
+                      }
+                      onChange={(e) =>
+                        setBagDraft({ ...bagDraft, bagImageUrl: e.target.value })
+                      }
+                      placeholder="/assets/firstaid/kit-bag.jpg หรือ https://..."
+                      className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            </form>
+
+            {/* ── Part 1B: First-Aid Equipment Items & Pin Picker ───────────── */}
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-serif font-semibold text-base text-[#20372F]">
+                    รายการอุปกรณ์ที่โยงจุดจากกระเป๋ายา ({firstAidEquipment.length} ชิ้น)
+                  </h4>
+                  <p className="text-xs text-[#20372F]/75">
+                    คลิกบนภาพกระเป๋ายาในฟอร์มแก้ไขเพื่อกำหนดตำแหน่งปลายเส้นที่โยงมายังอุปกรณ์แต่ละชิ้น
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openNewFirstAidEquipment}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg hover:bg-[#20372F]/90 whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>เพิ่มอุปกรณ์ปฐมพยาบาล</span>
+                </button>
+              </div>
+
+              {editingFirstAidEquipment && (
+                <form
+                  onSubmit={handleSaveFirstAidEquipment}
+                  className="bg-white border border-[#518E45]/40 rounded-xl p-6 space-y-5 shadow-xs"
+                >
+                  <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+                    <h5 className="font-serif font-semibold text-base text-[#20372F]">
+                      เพิ่ม / แก้ไขอุปกรณ์ปฐมพยาบาลและจุดโยงจากกระเป๋ายา
+                    </h5>
+                    <button
+                      type="button"
+                      onClick={() => setEditingFirstAidEquipment(null)}
+                      className="text-xs text-stone-500 hover:text-[#20372F]"
+                    >
+                      ปิดฟอร์ม
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-6 space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="sm:col-span-2">
+                          <label className="block text-xs font-medium text-[#20372F] mb-1">
+                            ชื่ออุปกรณ์ *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            maxLength={160}
+                            value={editingFirstAidEquipment.name}
+                            onChange={(e) =>
+                              setEditingFirstAidEquipment({
+                                ...editingFirstAidEquipment,
+                                name: e.target.value,
+                              })
+                            }
+                            placeholder="เช่น น้ำเกลือล้างแผล"
+                            className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-[#20372F] mb-1">
+                            ลำดับแสดง
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={999}
+                            required
+                            value={editingFirstAidEquipment.order}
+                            onChange={(e) =>
+                              setEditingFirstAidEquipment({
+                                ...editingFirstAidEquipment,
+                                order: Number(e.target.value),
+                              })
+                            }
+                            className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm font-mono tabular-nums"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-[#20372F] mb-1">
+                          ตำแหน่งการจัดวางรอบกระเป๋ายา (Desktop)
+                        </label>
+                        <select
+                          value={editingFirstAidEquipment.placement}
+                          onChange={(e) =>
+                            setEditingFirstAidEquipment({
+                              ...editingFirstAidEquipment,
+                              placement: e.target
+                                .value as FirstAidEquipmentPlacement,
+                            })
+                          }
+                          className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                        >
+                          {(
+                            Object.keys(
+                              EQUIPMENT_PLACEMENT_LABELS
+                            ) as FirstAidEquipmentPlacement[]
+                          ).map((key) => (
+                            <option key={key} value={key}>
+                              {EQUIPMENT_PLACEMENT_LABELS[key]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-[#20372F] mb-1">
+                          คำอธิบายสรรพคุณ / วิธีใช้งาน *
+                        </label>
+                        <textarea
+                          rows={2}
+                          required
+                          maxLength={600}
+                          value={editingFirstAidEquipment.detail}
+                          onChange={(e) =>
+                            setEditingFirstAidEquipment({
+                              ...editingFirstAidEquipment,
+                              detail: e.target.value,
+                            })
+                          }
+                          className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                        />
+                      </div>
+
+                      {/* Equipment Icon Image Upload */}
+                      <div className="bg-[#F9F6EB] p-4 rounded-xl border border-[#518E45]/35 space-y-2.5">
+                        <label className="block text-xs font-bold text-[#20372F]">
+                          รูปภาพอุปกรณ์ปฐมพยาบาล
+                        </label>
+                        <div className="flex items-center gap-3">
+                          <div className="w-16 h-16 rounded-lg overflow-hidden border border-[#518E45]/35 bg-white p-1 shrink-0 flex items-center justify-center">
+                            {editingFirstAidEquipment.imageUrl ? (
+                              <SafeImage
+                                src={editingFirstAidEquipment.imageUrl}
+                                alt={editingFirstAidEquipment.name || 'ตัวอย่างอุปกรณ์'}
+                                className="w-full h-full object-contain"
+                              />
+                            ) : (
+                              <HeartPulse className="w-6 h-6 text-[#518E45]/50" />
+                            )}
+                          </div>
+                          <div className="flex-1 space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#20372F] text-[#F1CA30] text-xs font-bold rounded-lg hover:bg-[#518E45] hover:text-white cursor-pointer">
+                                <ImagePlus className="w-3.5 h-3.5" />
+                                <span>
+                                  {uploadingFirstAidEquipImage
+                                    ? 'กำลังโหลด...'
+                                    : 'อัปโหลดและครอปรูปอุปกรณ์'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  disabled={uploadingFirstAidEquipImage}
+                                  className="sr-only"
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (!file) return;
+                                    setFirstAidEquipImageError(null);
+                                    setUploadingFirstAidEquipImage(true);
+                                    try {
+                                      const rawDataUrl =
+                                        await readImageFileAsDataUrl(file);
+                                      setCropperState({
+                                        target: 'firstAidEquip',
+                                        imageSrc: rawDataUrl,
+                                        title: 'ครอปภาพอุปกรณ์ปฐมพยาบาล',
+                                        recommendedPresetId: '1:1',
+                                        maxWidth: 420,
+                                        maxChars: 75000,
+                                        outputMode: 'dataUrl',
+                                      });
+                                    } catch (err) {
+                                      setFirstAidEquipImageError(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'ไม่สามารถอ่านรูปภาพได้'
+                                      );
+                                    } finally {
+                                      setUploadingFirstAidEquipImage(false);
+                                    }
+                                  }}
+                                />
+                              </label>
+                              {editingFirstAidEquipment.imageUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingFirstAidEquipment({
+                                      ...editingFirstAidEquipment,
+                                      imageUrl: '',
+                                    })
+                                  }
+                                  className="text-[11px] text-red-700 hover:underline font-medium"
+                                >
+                                  ลบรูป
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              maxLength={1000}
+                              value={
+                                editingFirstAidEquipment.imageUrl?.startsWith(
+                                  'data:image/'
+                                )
+                                  ? ''
+                                  : editingFirstAidEquipment.imageUrl || ''
+                              }
+                              onChange={(e) =>
+                                setEditingFirstAidEquipment({
+                                  ...editingFirstAidEquipment,
+                                  imageUrl: e.target.value,
+                                })
+                              }
+                              placeholder="หรือวาง URL รูปภาพอุปกรณ์ (https://...)"
+                              className="w-full px-2.5 py-1.5 bg-white border border-[#518E45]/40 rounded-lg text-xs"
+                            />
+                            {firstAidEquipImageError && (
+                              <p className="text-[11px] text-red-700 font-medium">
+                                {firstAidEquipImageError}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Interactive Click-on-Bag Pin Picker */}
+                    <div className="lg:col-span-6 bg-[#F9F6EB] p-4 rounded-xl border border-[#518E45]/35 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[#20372F] flex items-center gap-1.5">
+                          <Crosshair className="w-4 h-4 text-[#518E45]" />
+                          <span>คลิกบนภาพกระเป๋ายาเพื่อกำหนดจุดโยงเส้น</span>
+                        </p>
+                        <span className="font-mono text-xs font-semibold text-[#518E45] tabular-nums">
+                          X {editingFirstAidEquipment.anchorX}% · Y{' '}
+                          {editingFirstAidEquipment.anchorY}%
+                        </span>
+                      </div>
+
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        aria-label="คลิกเพื่อเลือกจุดตำแหน่งบนกระเป๋ายา"
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          if (rect.width <= 0 || rect.height <= 0) return;
+                          const xPct =
+                            Math.round(
+                              Math.min(
+                                100,
+                                Math.max(0, ((e.clientX - rect.left) / rect.width) * 100)
+                              ) * 10
+                            ) / 10;
+                          const yPct =
+                            Math.round(
+                              Math.min(
+                                100,
+                                Math.max(0, ((e.clientY - rect.top) / rect.height) * 100)
+                              ) * 10
+                            ) / 10;
+                          setEditingFirstAidEquipment({
+                            ...editingFirstAidEquipment,
+                            anchorX: xPct,
+                            anchorY: yPct,
+                          });
+                        }}
+                        className="relative w-full rounded-xl overflow-hidden border-2 border-[#20372F] bg-[#162721] cursor-crosshair select-none"
+                      >
+                        <img
+                          src={bagDraft.bagImageUrl}
+                          alt={bagDraft.title}
+                          className="w-full h-auto block pointer-events-none"
+                        />
+                        {firstAidEquipment
+                          .filter((x) => x.id !== editingFirstAidEquipment.id)
+                          .map((other, idx) => (
+                            <span
+                              key={`ref-pin-${other.id}`}
+                              title={other.name}
+                              style={{
+                                left: `${other.anchorX}%`,
+                                top: `${other.anchorY}%`,
+                              }}
+                              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white/80 text-[#20372F] border border-[#20372F]/60 text-[10px] font-mono font-semibold flex items-center justify-center"
+                            >
+                              {idx + 1}
+                            </span>
+                          ))}
+                        <span
+                          style={{
+                            left: `${editingFirstAidEquipment.anchorX}%`,
+                            top: `${editingFirstAidEquipment.anchorY}%`,
+                          }}
+                          className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#F1CA30] text-[#20372F] border-2 border-[#20372F] ring-4 ring-[#F1CA30]/50 flex items-center justify-center shadow-lg z-20"
+                        >
+                          <Crosshair className="w-4 h-4" />
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-medium text-[#20372F] mb-1">
+                            พิกัดแนวนอน X (%)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.5"
+                            value={editingFirstAidEquipment.anchorX}
+                            onChange={(e) =>
+                              setEditingFirstAidEquipment({
+                                ...editingFirstAidEquipment,
+                                anchorX: Math.min(
+                                  100,
+                                  Math.max(0, Number(e.target.value) || 0)
+                                ),
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 bg-white border border-[#518E45]/40 rounded-lg text-xs font-mono tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-[#20372F] mb-1">
+                            พิกัดแนวตั้ง Y (%)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.5"
+                            value={editingFirstAidEquipment.anchorY}
+                            onChange={(e) =>
+                              setEditingFirstAidEquipment({
+                                ...editingFirstAidEquipment,
+                                anchorY: Math.min(
+                                  100,
+                                  Math.max(0, Number(e.target.value) || 0)
+                                ),
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 bg-white border border-[#518E45]/40 rounded-lg text-xs font-mono tabular-nums"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-stone-200">
+                    <button
+                      type="button"
+                      onClick={() => setEditingFirstAidEquipment(null)}
+                      className="px-4 py-2 bg-stone-100 text-[#20372F] text-xs font-medium rounded-lg"
+                    >
+                      ยกเลิก
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingFirstAidEquipment || uploadingFirstAidEquipImage}
+                      className="px-5 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg disabled:opacity-50"
+                    >
+                      {savingFirstAidEquipment
+                        ? 'กำลังบันทึก...'
+                        : 'บันทึกอุปกรณ์ปฐมพยาบาล'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[...firstAidEquipment]
+                  .sort((a, b) => a.order - b.order)
+                  .map((eq) => (
+                    <div
+                      key={eq.id}
+                      className="bg-white border border-[#518E45]/30 rounded-xl p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="w-14 h-14 rounded-lg bg-[#F9F6EB] border border-[#518E45]/25 p-1 shrink-0 overflow-hidden flex items-center justify-center">
+                          {eq.imageUrl ? (
+                            <SafeImage
+                              src={eq.imageUrl}
+                              alt={eq.name}
+                              className="w-full h-full object-contain"
+                            />
+                          ) : (
+                            <HeartPulse className="w-6 h-6 text-[#518E45]" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="font-mono text-[11px] font-semibold text-[#518E45] tabular-nums">
+                            จุดที่ {eq.order} · {EQUIPMENT_PLACEMENT_LABELS[eq.placement]} ({eq.anchorX}%, {eq.anchorY}%)
+                          </p>
+                          <h5 className="font-serif font-semibold text-sm text-[#20372F]">
+                            {eq.name}
+                          </h5>
+                          <p className="text-xs text-stone-600 line-clamp-2">
+                            {eq.detail}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 pt-2 border-t border-stone-100">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFirstAidEquipImageError(null);
+                            setEditingFirstAidEquipment({ ...eq });
+                          }}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-[#F9F6EB] border border-[#518E45]/30 text-[#20372F] text-xs font-medium rounded-lg hover:bg-[#F1CA30]/25"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>แก้ไข</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: 'ยืนยันการลบอุปกรณ์ปฐมพยาบาล',
+                              description: `ต้องการลบ "${eq.name}" ออกจากแผนภาพกระเป๋ายาอย่างถาวรใช่หรือไม่?`,
+                              confirmLabel: 'ลบอุปกรณ์',
+                              isDanger: true,
+                              action: async () => {
+                                await deleteFirstAidEquipmentOfficer(
+                                  eq.id,
+                                  user.uid
+                                );
+                                await onRefreshAll();
+                                await loadCollectionStats();
+                              },
+                            })
+                          }
+                          className="p-1.5 text-stone-500 hover:text-red-700"
+                          aria-label="ลบอุปกรณ์"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+
+            {/* ── Part 2: First-Aid Topics & Multi-Step Photo Guides ────────── */}
+            <div className="border-t border-[#518E45]/25 pt-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-serif font-semibold text-base text-[#20372F]">
+                    ส่วนที่ 2 · หัวข้อและขั้นตอนการปฐมพยาบาล ({firstAidTopics.length} หัวข้อ)
+                  </h4>
+                  <p className="text-xs text-[#20372F]/75">
+                    สร้างและจัดลำดับหัวข้อสถานการณ์ พร้อมใส่รูปภาพประกอบและคำอธิบายได้ในทุกขั้นตอน (สูงสุด 10 ขั้นตอน/หัวข้อ)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openNewFirstAidTopic}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg hover:bg-[#20372F]/90 whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>เพิ่มหัวข้อการปฐมพยาบาล</span>
+                </button>
+              </div>
+
+              {editingFirstAidTopic && (
+                <form
+                  onSubmit={handleSaveFirstAidTopic}
+                  className="bg-white border border-[#518E45]/40 rounded-xl p-6 space-y-5 shadow-xs"
+                >
+                  <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+                    <h5 className="font-serif font-semibold text-base text-[#20372F]">
+                      เพิ่ม / แก้ไขหัวข้อและขั้นตอนการปฐมพยาบาล
+                    </h5>
+                    <button
+                      type="button"
+                      onClick={() => setEditingFirstAidTopic(null)}
+                      className="text-xs text-stone-500 hover:text-[#20372F]"
+                    >
+                      ปิดฟอร์ม
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-[#20372F] mb-1">
+                        ลำดับหัวข้อ
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={999}
+                        required
+                        value={editingFirstAidTopic.order}
+                        onChange={(e) =>
+                          setEditingFirstAidTopic({
+                            ...editingFirstAidTopic,
+                            order: Number(e.target.value),
+                          })
+                        }
+                        className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm font-mono tabular-nums"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-xs font-medium text-[#20372F] mb-1">
+                        ชื่อหัวข้อการปฐมพยาบาล *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={200}
+                        value={editingFirstAidTopic.title}
+                        onChange={(e) =>
+                          setEditingFirstAidTopic({
+                            ...editingFirstAidTopic,
+                            title: e.target.value,
+                          })
+                        }
+                        placeholder="เช่น ตะคริวและข้อเท้าแพลงระหว่างเดินป่า"
+                        className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-xs font-medium text-[#20372F] mb-1">
+                        คำอธิบายภาพรวมสถานการณ์
+                      </label>
+                      <textarea
+                        rows={2}
+                        maxLength={1500}
+                        value={editingFirstAidTopic.summary}
+                        onChange={(e) =>
+                          setEditingFirstAidTopic({
+                            ...editingFirstAidTopic,
+                            summary: e.target.value,
+                          })
+                        }
+                        className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-xs font-medium text-[#20372F] mb-1">
+                        ข้อควรระวังพิเศษ / สัญญาณอันตราย (ถ้ามี)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={600}
+                        value={editingFirstAidTopic.cautionNote || ''}
+                        onChange={(e) =>
+                          setEditingFirstAidTopic({
+                            ...editingFirstAidTopic,
+                            cautionNote: e.target.value,
+                          })
+                        }
+                        placeholder="เช่น หากข้อเท้าบวมผิดรูปให้หยุดเดินและแจ้งเจ้าหน้าที่ทันที"
+                        className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Dynamic Steps List */}
+                  <div className="space-y-3 bg-[#F9F6EB] border border-[#518E45]/30 rounded-xl p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="block text-xs font-bold text-[#20372F]">
+                        ขั้นตอนการปฐมพยาบาล ({editingFirstAidTopic.steps.length}/10 ขั้นตอน)
+                      </label>
+                      {editingFirstAidTopic.steps.length < 10 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingFirstAidTopic({
+                              ...editingFirstAidTopic,
+                              steps: [
+                                ...editingFirstAidTopic.steps,
+                                {
+                                  order: editingFirstAidTopic.steps.length + 1,
+                                  title: '',
+                                  description: '',
+                                  imageUrl: '',
+                                },
+                              ],
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-[#518E45]/40 rounded-lg text-xs font-semibold text-[#518E45] hover:bg-[#518E45] hover:text-white transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>เพิ่มขั้นตอน</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {firstAidStepImageError && (
+                      <p className="text-[11px] text-red-700 font-medium">
+                        {firstAidStepImageError}
+                      </p>
+                    )}
+
+                    <div className="space-y-3">
+                      {editingFirstAidTopic.steps.map((step, sIdx) => (
+                        <div
+                          key={`edit-step-${sIdx}`}
+                          className="bg-white border border-[#518E45]/30 rounded-xl p-4 space-y-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-bold text-[#518E45] tabular-nums">
+                              ขั้นตอนที่ {sIdx + 1}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={sIdx === 0}
+                                onClick={() => {
+                                  const next = [...editingFirstAidTopic.steps];
+                                  [next[sIdx - 1], next[sIdx]] = [
+                                    next[sIdx],
+                                    next[sIdx - 1],
+                                  ];
+                                  setEditingFirstAidTopic({
+                                    ...editingFirstAidTopic,
+                                    steps: next,
+                                  });
+                                }}
+                                className="p-1 text-stone-600 hover:text-[#20372F] disabled:opacity-30"
+                                aria-label="เลื่อนขั้นตอนขึ้น"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  sIdx === editingFirstAidTopic.steps.length - 1
+                                }
+                                onClick={() => {
+                                  const next = [...editingFirstAidTopic.steps];
+                                  [next[sIdx + 1], next[sIdx]] = [
+                                    next[sIdx],
+                                    next[sIdx + 1],
+                                  ];
+                                  setEditingFirstAidTopic({
+                                    ...editingFirstAidTopic,
+                                    steps: next,
+                                  });
+                                }}
+                                className="p-1 text-stone-600 hover:text-[#20372F] disabled:opacity-30"
+                                aria-label="เลื่อนขั้นตอนลง"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              {editingFirstAidTopic.steps.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingFirstAidTopic({
+                                      ...editingFirstAidTopic,
+                                      steps: editingFirstAidTopic.steps.filter(
+                                        (_, idx) => idx !== sIdx
+                                      ),
+                                    })
+                                  }
+                                  className="p-1 text-stone-500 hover:text-red-700"
+                                  aria-label="ลบขั้นตอนนี้"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+                            <div className="md:col-span-8 space-y-2.5">
+                              <input
+                                type="text"
+                                required
+                                maxLength={200}
+                                value={step.title}
+                                onChange={(e) => {
+                                  const next = [...editingFirstAidTopic.steps];
+                                  next[sIdx] = {
+                                    ...next[sIdx],
+                                    title: e.target.value,
+                                  };
+                                  setEditingFirstAidTopic({
+                                    ...editingFirstAidTopic,
+                                    steps: next,
+                                  });
+                                }}
+                                placeholder={`หัวข้อขั้นตอนที่ ${sIdx + 1} *`}
+                                className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-sm font-semibold"
+                              />
+                              <textarea
+                                rows={3}
+                                maxLength={1200}
+                                value={step.description}
+                                onChange={(e) => {
+                                  const next = [...editingFirstAidTopic.steps];
+                                  next[sIdx] = {
+                                    ...next[sIdx],
+                                    description: e.target.value,
+                                  };
+                                  setEditingFirstAidTopic({
+                                    ...editingFirstAidTopic,
+                                    steps: next,
+                                  });
+                                }}
+                                placeholder="คำอธิบายวิธีปฏิบัติในขั้นตอนนี้..."
+                                className="w-full px-3 py-2 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-xs"
+                              />
+                            </div>
+
+                            <div className="md:col-span-4 space-y-2">
+                              <div className="w-full aspect-[3/2] rounded-lg overflow-hidden border border-[#518E45]/35 bg-[#F9F6EB] flex items-center justify-center">
+                                {step.imageUrl ? (
+                                  <SafeImage
+                                    src={step.imageUrl}
+                                    alt={step.title || `รูปขั้นตอน ${sIdx + 1}`}
+                                    className="w-full h-full object-contain bg-white"
+                                  />
+                                ) : (
+                                  <span className="text-[11px] text-[#20372F]/55">
+                                    ยังไม่มีรูปขั้นตอน
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#20372F] text-[#F1CA30] text-[11px] font-bold rounded-lg hover:bg-[#518E45] hover:text-white cursor-pointer">
+                                  <ImagePlus className="w-3.5 h-3.5" />
+                                  <span>
+                                    {uploadingFirstAidStepIndex === sIdx
+                                      ? 'กำลังโหลด...'
+                                      : 'อัปโหลดรูปขั้นตอน'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    disabled={uploadingFirstAidStepIndex !== null}
+                                    className="sr-only"
+                                    onChange={async (e) => {
+                                      const file = e.target.files?.[0];
+                                      e.target.value = '';
+                                      if (!file) return;
+                                      setFirstAidStepImageError(null);
+                                      setUploadingFirstAidStepIndex(sIdx);
+                                      try {
+                                        const rawDataUrl =
+                                          await readImageFileAsDataUrl(file);
+                                        setCropperState({
+                                          target: 'firstAidStep',
+                                          stepIndex: sIdx,
+                                          imageSrc: rawDataUrl,
+                                          title: `ครอปรูปขั้นตอนที่ ${sIdx + 1}`,
+                                          recommendedPresetId: '3:2',
+                                          maxWidth: 720,
+                                          maxChars: 110000,
+                                          outputMode: 'dataUrl',
+                                        });
+                                      } catch (err) {
+                                        setFirstAidStepImageError(
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'ไม่สามารถอ่านรูปภาพได้'
+                                        );
+                                      } finally {
+                                        setUploadingFirstAidStepIndex(null);
+                                      }
+                                    }}
+                                  />
+                                </label>
+                                {step.imageUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = [
+                                        ...editingFirstAidTopic.steps,
+                                      ];
+                                      next[sIdx] = {
+                                        ...next[sIdx],
+                                        imageUrl: '',
+                                      };
+                                      setEditingFirstAidTopic({
+                                        ...editingFirstAidTopic,
+                                        steps: next,
+                                      });
+                                    }}
+                                    className="text-[11px] text-red-700 hover:underline font-medium"
+                                  >
+                                    ลบรูป
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                type="text"
+                                maxLength={1000}
+                                value={
+                                  step.imageUrl?.startsWith('data:image/')
+                                    ? ''
+                                    : step.imageUrl || ''
+                                }
+                                onChange={(e) => {
+                                  const next = [...editingFirstAidTopic.steps];
+                                  next[sIdx] = {
+                                    ...next[sIdx],
+                                    imageUrl: e.target.value,
+                                  };
+                                  setEditingFirstAidTopic({
+                                    ...editingFirstAidTopic,
+                                    steps: next,
+                                  });
+                                }}
+                                placeholder="หรือวาง URL รูป (https://...)"
+                                className="w-full px-2.5 py-1 bg-[#F9F6EB] border border-[#518E45]/40 rounded-lg text-[11px]"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-stone-200">
+                    <button
+                      type="button"
+                      onClick={() => setEditingFirstAidTopic(null)}
+                      className="px-4 py-2 bg-stone-100 text-[#20372F] text-xs font-medium rounded-lg"
+                    >
+                      ยกเลิก
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={
+                        savingFirstAidTopic || uploadingFirstAidStepIndex !== null
+                      }
+                      className="px-5 py-2 bg-[#20372F] text-[#F1CA30] text-xs font-semibold rounded-lg disabled:opacity-50"
+                    >
+                      {savingFirstAidTopic
+                        ? 'กำลังบันทึก...'
+                        : 'บันทึกหัวข้อการปฐมพยาบาล'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {[...firstAidTopics]
+                  .sort((a, b) => a.order - b.order)
+                  .map((topic) => (
+                    <div
+                      key={topic.id}
+                      className="bg-white border border-[#518E45]/30 rounded-xl p-5 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <p className="font-mono text-[11px] font-semibold text-[#518E45] tabular-nums">
+                          ลำดับที่ {topic.order} · {topic.steps.length} ขั้นตอน
+                        </p>
+                        <h5 className="font-serif font-semibold text-base text-[#20372F]">
+                          {topic.title}
+                        </h5>
+                        {topic.summary && (
+                          <p className="text-xs text-stone-600 line-clamp-2 leading-relaxed">
+                            {topic.summary}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 pt-3 border-t border-stone-100">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFirstAidStepImageError(null);
+                            setEditingFirstAidTopic({
+                              ...topic,
+                              steps: topic.steps.map((s) => ({ ...s })),
+                            });
+                          }}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-[#F9F6EB] border border-[#518E45]/30 text-[#20372F] text-xs font-medium rounded-lg hover:bg-[#F1CA30]/25"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>แก้ไขหัวข้อและขั้นตอน</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: 'ยืนยันการลบหัวข้อการปฐมพยาบาล',
+                              description: `ต้องการลบหัวข้อ "${topic.title}" และขั้นตอนทั้งหมดออกจากระบบถาวรใช่หรือไม่?`,
+                              confirmLabel: 'ลบหัวข้อถาวร',
+                              isDanger: true,
+                              action: async () => {
+                                await deleteFirstAidTopicOfficer(
+                                  topic.id,
+                                  user.uid
+                                );
+                                await onRefreshAll();
+                                await loadCollectionStats();
+                              },
+                            })
+                          }
+                          className="p-1.5 text-stone-500 hover:text-red-700"
+                          aria-label="ลบหัวข้อการปฐมพยาบาล"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
             </div>
           </div>
         )}
@@ -4271,6 +5594,16 @@ export const StaffPortalSection: React.FC<Props> = ({
                     { label: 'เส้นทางเดินป่า', value: collectionStats ? `${collectionStats.trails} เส้นทาง` : `${trails.length} (ใช้งาน)` },
                     { label: 'บทเรียนห้องเรียนรู้', value: collectionStats ? `${collectionStats.learningModules} บทเรียน` : `${modules.length} (ใช้งาน)` },
                     { label: 'คู่มือห้องเรียน', value: collectionStats ? `${collectionStats.handbookItems} หัวข้อ` : `${handbookItems.length} (ใช้งาน)` },
+                    {
+                      label: 'กระเป๋ายาปฐมพยาบาล',
+                      value: collectionStats
+                        ? collectionStats.hasFirstAidBag
+                          ? 'บันทึกในฐานข้อมูลแล้ว'
+                          : 'ยังใช้ค่าเริ่มต้น'
+                        : '-',
+                    },
+                    { label: 'อุปกรณ์ปฐมพยาบาล', value: collectionStats ? `${collectionStats.firstAidEquipment} ชิ้น` : `${firstAidEquipment.length} (ใช้งาน)` },
+                    { label: 'ขั้นตอนปฐมพยาบาล', value: collectionStats ? `${collectionStats.firstAidTopics} หัวข้อ` : `${firstAidTopics.length} (ใช้งาน)` },
                     { label: 'สารานุกรมสิ่งมีชีวิต', value: collectionStats ? `${collectionStats.ecologyEntries} รายการ` : `${ecologyEntries.length} (ใช้งาน)` },
                     { label: 'แบบทดสอบ', value: collectionStats ? `${collectionStats.quizQuestions} ข้อ` : `${quizQuestions.length} (ใช้งาน)` },
                     { label: 'คลังภาพกิจกรรม', value: collectionStats ? `${collectionStats.galleryPhotos} ภาพ` : `${gallery.length} (ใช้งาน)` },
@@ -4462,6 +5795,8 @@ export const StaffPortalSection: React.FC<Props> = ({
                     <span>เส้นทาง {pendingRestoreBackup.snapshot.data.trails.length}</span>
                     <span>· บทเรียน {pendingRestoreBackup.snapshot.data.modules.length}</span>
                     <span>· คู่มือ {pendingRestoreBackup.snapshot.data.handbookItems.length}</span>
+                    <span>· อุปกรณ์ปฐมพยาบาล {pendingRestoreBackup.snapshot.data.firstAidEquipment?.length ?? 0}</span>
+                    <span>· ขั้นตอนปฐมพยาบาล {pendingRestoreBackup.snapshot.data.firstAidTopics?.length ?? 0}</span>
                     <span>· ข้อสอบ {pendingRestoreBackup.snapshot.data.quizQuestions.length}</span>
                     <span>· สารานุกรม {pendingRestoreBackup.snapshot.data.ecologyEntries.length}</span>
                     <span>· คลังภาพ {pendingRestoreBackup.snapshot.data.galleryPhotos.length}</span>
@@ -4538,6 +5873,28 @@ export const StaffPortalSection: React.FC<Props> = ({
             setEditingHandbook((prev) =>
               prev ? { ...prev, imageUrl: croppedDataUrl } : prev
             );
+          } else if (cropperState?.target === 'firstAidBag') {
+            setBagDraft((prev) => ({ ...prev, bagImageUrl: croppedDataUrl }));
+          } else if (cropperState?.target === 'firstAidEquip') {
+            setEditingFirstAidEquipment((prev) =>
+              prev ? { ...prev, imageUrl: croppedDataUrl } : prev
+            );
+          } else if (
+            cropperState?.target === 'firstAidStep' &&
+            typeof cropperState.stepIndex === 'number'
+          ) {
+            const targetIdx = cropperState.stepIndex;
+            setEditingFirstAidTopic((prev) => {
+              if (!prev) return prev;
+              const nextSteps = [...prev.steps];
+              if (nextSteps[targetIdx]) {
+                nextSteps[targetIdx] = {
+                  ...nextSteps[targetIdx],
+                  imageUrl: croppedDataUrl,
+                };
+              }
+              return { ...prev, steps: nextSteps };
+            });
           }
           setCropperState(null);
         }}

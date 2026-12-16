@@ -19,6 +19,9 @@ import {
   DEFAULT_BOOKING_SCHEDULE,
   DEFAULT_ECO_QUIZ_QUESTIONS,
   DEFAULT_ECOLOGY_ENTRIES,
+  DEFAULT_FIRST_AID_BAG_CONFIG,
+  DEFAULT_FIRST_AID_EQUIPMENT,
+  DEFAULT_FIRST_AID_TOPICS,
   DEFAULT_GALLERY_PHOTOS,
   DEFAULT_HANDBOOK_ITEMS,
   DEFAULT_LEARNING_MODULES,
@@ -47,6 +50,11 @@ import {
   type BookingStatus,
   type DailyQuota,
   type EcologyEntry,
+  type FirstAidBagConfig,
+  type FirstAidEquipmentItem,
+  type FirstAidEquipmentPlacement,
+  type FirstAidStep,
+  type FirstAidTopic,
   type GalleryPhoto,
   type LearningModule,
   type NatureHandbookCategory,
@@ -141,6 +149,9 @@ export function invalidatePublicCatalogCache(keys?: string[]): void {
         'handbookItems',
         'bookingRules',
         'bookingSchedule',
+        'firstAidBag',
+        'firstAidEquipment',
+        'firstAidTopics',
       ]) {
         localStorage.removeItem(`${PUBLIC_CACHE_STORAGE_PREFIX}${k}`);
       }
@@ -469,6 +480,8 @@ const ALL_MANAGED_CATALOG_COLLECTIONS = [
   'quizQuestions',
   'handbookItems',
   'galleryPhotos',
+  'firstAidEquipment',
+  'firstAidTopics',
 ] as const;
 
 const KNOWN_DEFAULT_ID_SET = new Set<string>([
@@ -477,7 +490,12 @@ const KNOWN_DEFAULT_ID_SET = new Set<string>([
   ...DEFAULT_ECOLOGY_ENTRIES.map((e) => e.id),
   ...DEFAULT_ECO_QUIZ_QUESTIONS.map((q) => q.id),
   ...DEFAULT_HANDBOOK_ITEMS.map((h) => h.id),
+  'hb-firstaid-1',
+  'hb-firstaid-2',
+  'hb-firstaid-3',
   ...DEFAULT_GALLERY_PHOTOS.map((g) => g.id),
+  ...DEFAULT_FIRST_AID_EQUIPMENT.map((f) => f.id),
+  ...DEFAULT_FIRST_AID_TOPICS.map((t) => t.id),
 ]);
 
 function normalizeCatalogState(raw: Partial<CatalogState> | undefined): CatalogState {
@@ -706,6 +724,86 @@ export async function fetchHandbookItems(): Promise<NatureHandbookItem[]> {
       }
     },
     DEFAULT_HANDBOOK_ITEMS
+  );
+}
+
+export async function fetchFirstAidBagConfig(): Promise<FirstAidBagConfig> {
+  return fetchPublicWithCache<FirstAidBagConfig>(
+    'firstAidBag',
+    async () => {
+      try {
+        const snap = await getDoc(doc(db, 'firstAidBag', 'global'));
+        if (!snap.exists()) return DEFAULT_FIRST_AID_BAG_CONFIG;
+        const raw = snap.data() as Partial<FirstAidBagConfig>;
+        return {
+          id: 'global',
+          title:
+            typeof raw.title === 'string' && raw.title.trim()
+              ? raw.title
+              : DEFAULT_FIRST_AID_BAG_CONFIG.title,
+          subtitle:
+            typeof raw.subtitle === 'string'
+              ? raw.subtitle
+              : DEFAULT_FIRST_AID_BAG_CONFIG.subtitle,
+          bagImageUrl:
+            typeof raw.bagImageUrl === 'string' && raw.bagImageUrl.trim()
+              ? raw.bagImageUrl
+              : DEFAULT_FIRST_AID_BAG_CONFIG.bagImageUrl,
+          updatedAt: raw.updatedAt,
+          updatedBy: raw.updatedBy,
+        };
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        return DEFAULT_FIRST_AID_BAG_CONFIG;
+      }
+    },
+    DEFAULT_FIRST_AID_BAG_CONFIG
+  );
+}
+
+export async function fetchFirstAidEquipment(): Promise<FirstAidEquipmentItem[]> {
+  return fetchPublicWithCache<FirstAidEquipmentItem[]>(
+    'firstAidEquipment',
+    async () => {
+      try {
+        const q = query(collection(db, 'firstAidEquipment'), orderBy('order', 'asc'), limit(60));
+        const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+        if (snap.empty) {
+          if (state.initializedCollections.includes('firstAidEquipment')) return [];
+          return DEFAULT_FIRST_AID_EQUIPMENT.filter(
+            (item) => !state.deletedDefaultIds.includes(item.id)
+          );
+        }
+        return snap.docs.map((d) => d.data() as FirstAidEquipmentItem);
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        return DEFAULT_FIRST_AID_EQUIPMENT;
+      }
+    },
+    DEFAULT_FIRST_AID_EQUIPMENT
+  );
+}
+
+export async function fetchFirstAidTopics(): Promise<FirstAidTopic[]> {
+  return fetchPublicWithCache<FirstAidTopic[]>(
+    'firstAidTopics',
+    async () => {
+      try {
+        const q = query(collection(db, 'firstAidTopics'), orderBy('order', 'asc'), limit(40));
+        const [snap, state] = await Promise.all([getDocs(q), fetchCatalogState()]);
+        if (snap.empty) {
+          if (state.initializedCollections.includes('firstAidTopics')) return [];
+          return DEFAULT_FIRST_AID_TOPICS.filter(
+            (topic) => !state.deletedDefaultIds.includes(topic.id)
+          );
+        }
+        return snap.docs.map((d) => d.data() as FirstAidTopic);
+      } catch (error) {
+        if (isQuotaExceededError(error)) throw error;
+        return DEFAULT_FIRST_AID_TOPICS;
+      }
+    },
+    DEFAULT_FIRST_AID_TOPICS
   );
 }
 
@@ -2139,6 +2237,351 @@ export async function deleteHandbookItemOfficer(
   }
 }
 
+function clampAnchorPercent(val: unknown, fallback = 50): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.round(Math.min(100, Math.max(0, num)) * 10) / 10;
+}
+
+function buildSanitizedFirstAidBagDoc(
+  config: Omit<FirstAidBagConfig, 'id' | 'updatedAt' | 'updatedBy'>,
+  officerUid: string
+): Record<string, unknown> {
+  const cleanTitle =
+    clampString(config.title || '', 200) || DEFAULT_FIRST_AID_BAG_CONFIG.title;
+  const cleanSubtitle = clampString(config.subtitle || '', 400);
+  const cleanBagUrl =
+    (config.bagImageUrl || '').trim() || DEFAULT_FIRST_AID_BAG_CONFIG.bagImageUrl;
+  if (cleanBagUrl.length > 350000) {
+    throw new Error('ขนาดรูปภาพกระเป๋ายาใหญ่เกินกำหนด กรุณาครอปหรือเลือกรูปภาพใหม่');
+  }
+  return {
+    id: 'global',
+    title: cleanTitle,
+    subtitle: cleanSubtitle,
+    bagImageUrl: cleanBagUrl,
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+}
+
+function buildSanitizedFirstAidEquipmentDoc(
+  item: FirstAidEquipmentItem,
+  officerUid: string
+): Record<string, unknown> {
+  const id = sanitizeId(item.id || `fa-eq-${Date.now()}`);
+  const allowedPlacements: FirstAidEquipmentPlacement[] = ['left', 'right', 'bottom'];
+  const placement: FirstAidEquipmentPlacement = allowedPlacements.includes(item.placement)
+    ? item.placement
+    : 'left';
+  const cleanName = clampString(item.name || id, 160) || id;
+  const cleanDetail = clampString(item.detail || '', 600);
+  const safeOrder = Math.min(999, Math.max(0, Math.round(Number(item.order) || 1)));
+  const anchorX = clampAnchorPercent(item.anchorX, 50);
+  const anchorY = clampAnchorPercent(item.anchorY, 50);
+
+  const payload: Record<string, unknown> = {
+    id,
+    order: safeOrder,
+    name: cleanName,
+    detail: cleanDetail,
+    placement,
+    anchorX,
+    anchorY,
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+  if (item.imageUrl?.trim()) {
+    const cleanedUrl = item.imageUrl.trim();
+    if (cleanedUrl.length > 350000) {
+      throw new Error('ขนาดรูปภาพอุปกรณ์ใหญ่เกินกำหนด กรุณาครอปหรืออัปโหลดใหม่');
+    }
+    payload.imageUrl = cleanedUrl;
+  }
+  return payload;
+}
+
+function sanitizeFirstAidStepsList(rawSteps: FirstAidStep[] | undefined): FirstAidStep[] {
+  const cleaned: FirstAidStep[] = [];
+  const source = Array.isArray(rawSteps) ? rawSteps.slice(0, 10) : [];
+  source.forEach((step, idx) => {
+    const cleanTitle = clampString(step?.title || '', 200);
+    const cleanDesc = clampString(step?.description || '', 1200);
+    if (!cleanTitle && !cleanDesc) return;
+    const item: FirstAidStep = {
+      order: Math.min(99, Math.max(1, Math.round(Number(step?.order) || idx + 1))),
+      title: cleanTitle || `ขั้นตอนที่ ${idx + 1}`,
+      description: cleanDesc,
+    };
+    const img = step?.imageUrl?.trim();
+    if (img) {
+      if (img.length > 350000) {
+        throw new Error(
+          `ขนาดรูปภาพประกอบขั้นตอนที่ ${idx + 1} ใหญ่เกินกำหนด กรุณาครอปหรือเลือกภาพใหม่`
+        );
+      }
+      item.imageUrl = img;
+    }
+    cleaned.push(item);
+  });
+  return cleaned;
+}
+
+function buildSanitizedFirstAidTopicDoc(
+  topic: FirstAidTopic,
+  officerUid: string
+): Record<string, unknown> {
+  const id = sanitizeId(topic.id || `fa-topic-${Date.now()}`);
+  const cleanTitle = clampString(topic.title || id, 200) || id;
+  const cleanSummary = clampString(topic.summary || '', 1500);
+  const safeOrder = Math.min(999, Math.max(0, Math.round(Number(topic.order) || 1)));
+  const cleanCaution = topic.cautionNote?.trim()
+    ? clampString(topic.cautionNote, 600)
+    : '';
+  const cleanSteps = sanitizeFirstAidStepsList(topic.steps);
+
+  const sizeCheck = JSON.stringify({
+    id,
+    order: safeOrder,
+    title: cleanTitle,
+    summary: cleanSummary,
+    cautionNote: cleanCaution,
+    steps: cleanSteps,
+  });
+  if (sizeCheck.length > 900000) {
+    throw new Error(
+      'ขนาดข้อมูลรวมของหัวข้อและรูปภาพขั้นตอนเกินขีดจำกัดฐานข้อมูล (900 KB) กรุณาลดขนาดรูปภาพหรือใช้รูปภาพบางขั้นตอนให้น้อยลง'
+    );
+  }
+
+  const payload: Record<string, unknown> = {
+    id,
+    order: safeOrder,
+    title: cleanTitle,
+    summary: cleanSummary,
+    steps: cleanSteps,
+    updatedAt: serverTimestamp(),
+    updatedBy: officerUid,
+  };
+  if (cleanCaution) {
+    payload.cautionNote = cleanCaution;
+  }
+  return payload;
+}
+
+export async function saveFirstAidBagConfigOfficer(
+  config: Omit<FirstAidBagConfig, 'id' | 'updatedAt' | 'updatedBy'>,
+  officerUid: string
+): Promise<FirstAidBagConfig> {
+  const payload = buildSanitizedFirstAidBagDoc(config, officerUid);
+  try {
+    await setDoc(doc(db, 'firstAidBag', 'global'), payload);
+    invalidatePublicCatalogCache(['firstAidBag']);
+    return {
+      id: 'global',
+      title: String(payload.title),
+      subtitle: String(payload.subtitle),
+      bagImageUrl: String(payload.bagImageUrl),
+      updatedBy: officerUid,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'firstAidBag/global');
+  }
+}
+
+export async function saveFirstAidEquipmentOfficer(
+  item: FirstAidEquipmentItem,
+  officerUid: string
+): Promise<FirstAidEquipmentItem> {
+  const payload = buildSanitizedFirstAidEquipmentDoc(item, officerUid);
+  const id = String(payload.id);
+
+  try {
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'firstAidEquipment'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const shouldSeedOthers =
+      existingSnap.empty && !state.initializedCollections.includes('firstAidEquipment');
+    const batch = writeBatch(db);
+    if (shouldSeedOthers) {
+      for (const def of DEFAULT_FIRST_AID_EQUIPMENT) {
+        if (def.id === id || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'firstAidEquipment', def.id),
+          buildSanitizedFirstAidEquipmentDoc(def, officerUid)
+        );
+      }
+    }
+    batch.set(doc(db, 'firstAidEquipment', id), payload);
+    batch.set(
+      doc(db, 'catalogState', 'global'),
+      buildCatalogStateDoc(state, officerUid, {
+        addInitialized: ['firstAidEquipment'],
+        removeDeletedIds: [id],
+      })
+    );
+    await batch.commit();
+    invalidatePublicCatalogCache(['firstAidEquipment', 'catalogState']);
+    return {
+      id,
+      order: Number(payload.order),
+      name: String(payload.name),
+      detail: String(payload.detail),
+      imageUrl: typeof payload.imageUrl === 'string' ? payload.imageUrl : undefined,
+      placement: payload.placement as FirstAidEquipmentPlacement,
+      anchorX: Number(payload.anchorX),
+      anchorY: Number(payload.anchorY),
+      updatedBy: officerUid,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `firstAidEquipment/${id}`);
+  }
+}
+
+export async function deleteFirstAidEquipmentOfficer(
+  itemId: string,
+  officerUid?: string
+): Promise<void> {
+  try {
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'firstAidEquipment'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const addDeletedIds = KNOWN_DEFAULT_ID_SET.has(itemId) ? [itemId] : [];
+    if (
+      existingSnap.empty &&
+      !state.initializedCollections.includes('firstAidEquipment') &&
+      officerUid
+    ) {
+      const batch = writeBatch(db);
+      for (const def of DEFAULT_FIRST_AID_EQUIPMENT) {
+        if (def.id === itemId || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'firstAidEquipment', def.id),
+          buildSanitizedFirstAidEquipmentDoc(def, officerUid)
+        );
+      }
+      batch.set(
+        doc(db, 'catalogState', 'global'),
+        buildCatalogStateDoc(state, officerUid, {
+          addInitialized: ['firstAidEquipment'],
+          addDeletedIds,
+        })
+      );
+      await batch.commit();
+      invalidatePublicCatalogCache(['firstAidEquipment', 'catalogState']);
+      return;
+    }
+    await deleteDoc(doc(db, 'firstAidEquipment', itemId));
+    invalidatePublicCatalogCache(['firstAidEquipment', 'catalogState']);
+    if (officerUid) {
+      await recordCatalogChange(officerUid, {
+        addInitialized: ['firstAidEquipment'],
+        addDeletedIds,
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `firstAidEquipment/${itemId}`);
+  }
+}
+
+export async function saveFirstAidTopicOfficer(
+  topic: FirstAidTopic,
+  officerUid: string
+): Promise<FirstAidTopic> {
+  const payload = buildSanitizedFirstAidTopicDoc(topic, officerUid);
+  const id = String(payload.id);
+
+  try {
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'firstAidTopics'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const shouldSeedOthers =
+      existingSnap.empty && !state.initializedCollections.includes('firstAidTopics');
+    const batch = writeBatch(db);
+    if (shouldSeedOthers) {
+      for (const def of DEFAULT_FIRST_AID_TOPICS) {
+        if (def.id === id || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'firstAidTopics', def.id),
+          buildSanitizedFirstAidTopicDoc(def, officerUid)
+        );
+      }
+    }
+    batch.set(doc(db, 'firstAidTopics', id), payload);
+    batch.set(
+      doc(db, 'catalogState', 'global'),
+      buildCatalogStateDoc(state, officerUid, {
+        addInitialized: ['firstAidTopics'],
+        removeDeletedIds: [id],
+      })
+    );
+    await batch.commit();
+    invalidatePublicCatalogCache(['firstAidTopics', 'catalogState']);
+    return {
+      id,
+      order: Number(payload.order),
+      title: String(payload.title),
+      summary: String(payload.summary),
+      cautionNote:
+        typeof payload.cautionNote === 'string' ? payload.cautionNote : undefined,
+      steps: payload.steps as FirstAidStep[],
+      updatedBy: officerUid,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `firstAidTopics/${id}`);
+  }
+}
+
+export async function deleteFirstAidTopicOfficer(
+  topicId: string,
+  officerUid?: string
+): Promise<void> {
+  try {
+    const [existingSnap, state] = await Promise.all([
+      getDocs(query(collection(db, 'firstAidTopics'), limit(1))),
+      fetchCatalogState(),
+    ]);
+    const addDeletedIds = KNOWN_DEFAULT_ID_SET.has(topicId) ? [topicId] : [];
+    if (
+      existingSnap.empty &&
+      !state.initializedCollections.includes('firstAidTopics') &&
+      officerUid
+    ) {
+      const batch = writeBatch(db);
+      for (const def of DEFAULT_FIRST_AID_TOPICS) {
+        if (def.id === topicId || state.deletedDefaultIds.includes(def.id)) continue;
+        batch.set(
+          doc(db, 'firstAidTopics', def.id),
+          buildSanitizedFirstAidTopicDoc(def, officerUid)
+        );
+      }
+      batch.set(
+        doc(db, 'catalogState', 'global'),
+        buildCatalogStateDoc(state, officerUid, {
+          addInitialized: ['firstAidTopics'],
+          addDeletedIds,
+        })
+      );
+      await batch.commit();
+      invalidatePublicCatalogCache(['firstAidTopics', 'catalogState']);
+      return;
+    }
+    await deleteDoc(doc(db, 'firstAidTopics', topicId));
+    invalidatePublicCatalogCache(['firstAidTopics', 'catalogState']);
+    if (officerUid) {
+      await recordCatalogChange(officerUid, {
+        addInitialized: ['firstAidTopics'],
+        addDeletedIds,
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `firstAidTopics/${topicId}`);
+  }
+}
+
 export async function saveBookingRulesConfigOfficer(
   config: Omit<BookingRulesConfig, 'id' | 'updatedAt' | 'updatedBy'>,
   officerUid: string
@@ -2513,6 +2956,9 @@ export interface FirestoreCollectionStats {
   trails: number;
   learningModules: number;
   handbookItems: number;
+  firstAidEquipment: number;
+  firstAidTopics: number;
+  hasFirstAidBag: boolean;
   ecologyEntries: number;
   quizQuestions: number;
   galleryPhotos: number;
@@ -2527,6 +2973,9 @@ export async function fetchFirestoreCollectionStats(): Promise<FirestoreCollecti
       trailsSnap,
       modulesSnap,
       handbookSnap,
+      firstAidEquipmentSnap,
+      firstAidTopicsSnap,
+      firstAidBagDoc,
       ecologySnap,
       quizSnap,
       gallerySnap,
@@ -2537,6 +2986,9 @@ export async function fetchFirestoreCollectionStats(): Promise<FirestoreCollecti
       getCountFromServer(collection(db, 'trails')),
       getCountFromServer(collection(db, 'learningModules')),
       getCountFromServer(collection(db, 'handbookItems')),
+      getCountFromServer(collection(db, 'firstAidEquipment')),
+      getCountFromServer(collection(db, 'firstAidTopics')),
+      getDoc(doc(db, 'firstAidBag', 'global')),
       getCountFromServer(collection(db, 'ecologyEntries')),
       getCountFromServer(collection(db, 'quizQuestions')),
       getCountFromServer(collection(db, 'galleryPhotos')),
@@ -2549,6 +3001,9 @@ export async function fetchFirestoreCollectionStats(): Promise<FirestoreCollecti
       trails: trailsSnap.data().count,
       learningModules: modulesSnap.data().count,
       handbookItems: handbookSnap.data().count,
+      firstAidEquipment: firstAidEquipmentSnap.data().count,
+      firstAidTopics: firstAidTopicsSnap.data().count,
+      hasFirstAidBag: firstAidBagDoc.exists(),
       ecologyEntries: ecologySnap.data().count,
       quizQuestions: quizSnap.data().count,
       galleryPhotos: gallerySnap.data().count,
@@ -2580,6 +3035,9 @@ export async function seedDefaultParkDataOfficer(
       quizSnap,
       handbookSnap,
       gallerySnap,
+      firstAidEquipSnap,
+      firstAidTopicSnap,
+      firstAidBagDoc,
       rulesDoc,
       scheduleDoc,
       state,
@@ -2590,6 +3048,9 @@ export async function seedDefaultParkDataOfficer(
       getDocs(query(collection(db, 'quizQuestions'), limit(100))),
       getDocs(query(collection(db, 'handbookItems'), limit(150))),
       getDocs(query(collection(db, 'galleryPhotos'), limit(200))),
+      getDocs(query(collection(db, 'firstAidEquipment'), limit(60))),
+      getDocs(query(collection(db, 'firstAidTopics'), limit(40))),
+      getDoc(doc(db, 'firstAidBag', 'global')),
       getDoc(doc(db, 'bookingRules', 'global')),
       getDoc(doc(db, 'bookingSettings', 'global')),
       fetchCatalogState(),
@@ -2748,6 +3209,63 @@ export async function seedDefaultParkDataOfficer(
       }
     }
 
+    // First-Aid Bag Config
+    if (!firstAidBagDoc.exists()) {
+      ops.push({
+        ref: doc(db, 'firstAidBag', 'global'),
+        data: buildSanitizedFirstAidBagDoc(
+          currentData?.firstAidBag || DEFAULT_FIRST_AID_BAG_CONFIG,
+          officerUid
+        ),
+      });
+      seededSet.add('กระเป๋ายาปฐมพยาบาล');
+    } else {
+      skippedCount += 1;
+      preservedSet.add('กระเป๋ายาปฐมพยาบาล');
+    }
+
+    // First-Aid Equipment Callouts
+    if (
+      state.initializedCollections.includes('firstAidEquipment') ||
+      !firstAidEquipSnap.empty
+    ) {
+      skippedCount += firstAidEquipSnap.size;
+      preservedSet.add('อุปกรณ์ปฐมพยาบาล');
+    } else {
+      const sourceEq = (
+        currentData?.firstAidEquipment || DEFAULT_FIRST_AID_EQUIPMENT
+      ).filter((item) => !deletedSet.has(item.id));
+      for (const eq of sourceEq) {
+        const payload = buildSanitizedFirstAidEquipmentDoc(eq, officerUid);
+        ops.push({
+          ref: doc(db, 'firstAidEquipment', String(payload.id)),
+          data: payload,
+        });
+        seededSet.add('อุปกรณ์ปฐมพยาบาล');
+      }
+    }
+
+    // First-Aid Topics & Multi-Step Instructions
+    if (
+      state.initializedCollections.includes('firstAidTopics') ||
+      !firstAidTopicSnap.empty
+    ) {
+      skippedCount += firstAidTopicSnap.size;
+      preservedSet.add('ขั้นตอนปฐมพยาบาล');
+    } else {
+      const sourceTopics = (
+        currentData?.firstAidTopics || DEFAULT_FIRST_AID_TOPICS
+      ).filter((t) => !deletedSet.has(t.id));
+      for (const topic of sourceTopics) {
+        const payload = buildSanitizedFirstAidTopicDoc(topic, officerUid);
+        ops.push({
+          ref: doc(db, 'firstAidTopics', String(payload.id)),
+          data: payload,
+        });
+        seededSet.add('ขั้นตอนปฐมพยาบาล');
+      }
+    }
+
     const createdCount = ops.length;
 
     // Persist catalogState/global so every managed collection stays locked against default resurrection
@@ -2776,6 +3294,9 @@ export interface RestoreBackupPayloadInput {
   trails: Trail[];
   modules: LearningModule[];
   handbookItems: NatureHandbookItem[];
+  firstAidBag?: FirstAidBagConfig;
+  firstAidEquipment?: FirstAidEquipmentItem[];
+  firstAidTopics?: FirstAidTopic[];
   bookingRules: BookingRulesConfig;
   quizQuestions: QuizQuestion[];
   bookingSchedule: BookingSchedule;
@@ -2787,6 +3308,8 @@ export interface RestoreBackupResult {
   trailsCount: number;
   modulesCount: number;
   handbookCount: number;
+  firstAidEquipmentCount: number;
+  firstAidTopicsCount: number;
   ecologyCount: number;
   quizCount: number;
   galleryCount: number;
@@ -2804,6 +3327,8 @@ export async function restoreSettingsFromBackupOfficer(
       existingEcologySnap,
       existingQuizSnap,
       existingGallerySnap,
+      existingFirstAidEquipSnap,
+      existingFirstAidTopicSnap,
       state,
     ] = await Promise.all([
       getDocs(query(collection(db, 'trails'), limit(100))),
@@ -2812,6 +3337,8 @@ export async function restoreSettingsFromBackupOfficer(
       getDocs(query(collection(db, 'ecologyEntries'), limit(100))),
       getDocs(query(collection(db, 'quizQuestions'), limit(100))),
       getDocs(query(collection(db, 'galleryPhotos'), limit(200))),
+      getDocs(query(collection(db, 'firstAidEquipment'), limit(60))),
+      getDocs(query(collection(db, 'firstAidTopics'), limit(40))),
       fetchCatalogState(),
     ]);
 
@@ -2946,6 +3473,62 @@ export async function restoreSettingsFromBackupOfficer(
       }
     }
 
+    if (backup.firstAidBag) {
+      writeOps.push({
+        type: 'set',
+        ref: doc(db, 'firstAidBag', 'global'),
+        data: buildSanitizedFirstAidBagDoc(backup.firstAidBag, officerUid),
+      });
+    }
+
+    const hasFirstAidEquipBackup = Array.isArray(backup.firstAidEquipment);
+    const firstAidEquipItems = (backup.firstAidEquipment || []).slice(0, 60);
+    const restoredFirstAidEquipIds = new Set<string>();
+    if (hasFirstAidEquipBackup) {
+      for (const eq of firstAidEquipItems) {
+        const payload = buildSanitizedFirstAidEquipmentDoc(eq, officerUid);
+        const id = String(payload.id);
+        restoredFirstAidEquipIds.add(id);
+        writeOps.push({
+          type: 'set',
+          ref: doc(db, 'firstAidEquipment', id),
+          data: payload,
+        });
+      }
+      for (const d of existingFirstAidEquipSnap.docs) {
+        if (!restoredFirstAidEquipIds.has(d.id)) {
+          writeOps.push({
+            type: 'delete',
+            ref: doc(db, 'firstAidEquipment', d.id),
+          });
+        }
+      }
+    }
+
+    const hasFirstAidTopicsBackup = Array.isArray(backup.firstAidTopics);
+    const firstAidTopicsList = (backup.firstAidTopics || []).slice(0, 40);
+    const restoredFirstAidTopicIds = new Set<string>();
+    if (hasFirstAidTopicsBackup) {
+      for (const topic of firstAidTopicsList) {
+        const payload = buildSanitizedFirstAidTopicDoc(topic, officerUid);
+        const id = String(payload.id);
+        restoredFirstAidTopicIds.add(id);
+        writeOps.push({
+          type: 'set',
+          ref: doc(db, 'firstAidTopics', id),
+          data: payload,
+        });
+      }
+      for (const d of existingFirstAidTopicSnap.docs) {
+        if (!restoredFirstAidTopicIds.has(d.id)) {
+          writeOps.push({
+            type: 'delete',
+            ref: doc(db, 'firstAidTopics', d.id),
+          });
+        }
+      }
+    }
+
     const restoredIdSet = new Set<string>([
       ...restoredTrailIds,
       ...restoredModuleIds,
@@ -2953,16 +3536,33 @@ export async function restoreSettingsFromBackupOfficer(
       ...restoredEcologyIds,
       ...restoredQuizIds,
       ...restoredGalleryIds,
+      ...(hasFirstAidEquipBackup
+        ? Array.from(restoredFirstAidEquipIds)
+        : DEFAULT_FIRST_AID_EQUIPMENT.map((f) => f.id)),
+      ...(hasFirstAidTopicsBackup
+        ? Array.from(restoredFirstAidTopicIds)
+        : DEFAULT_FIRST_AID_TOPICS.map((t) => t.id)),
     ]);
     const deletedDefaultsInBackup = Array.from(KNOWN_DEFAULT_ID_SET).filter(
       (defId) => !restoredIdSet.has(defId)
+    );
+    const initializedCollectionsToMark = ALL_MANAGED_CATALOG_COLLECTIONS.filter(
+      (col) => {
+        if (col === 'firstAidEquipment' && !hasFirstAidEquipBackup) {
+          return state.initializedCollections.includes(col);
+        }
+        if (col === 'firstAidTopics' && !hasFirstAidTopicsBackup) {
+          return state.initializedCollections.includes(col);
+        }
+        return true;
+      }
     );
 
     writeOps.push({
       type: 'set',
       ref: doc(db, 'catalogState', 'global'),
       data: buildCatalogStateDoc(state, officerUid, {
-        addInitialized: [...ALL_MANAGED_CATALOG_COLLECTIONS],
+        addInitialized: initializedCollectionsToMark,
         replaceDeletedIds: deletedDefaultsInBackup,
       }),
     });
@@ -2985,6 +3585,8 @@ export async function restoreSettingsFromBackupOfficer(
       trailsCount: trails.length,
       modulesCount: modules.length,
       handbookCount: handbookItems.length,
+      firstAidEquipmentCount: firstAidEquipItems.length,
+      firstAidTopicsCount: firstAidTopicsList.length,
       ecologyCount: ecologyEntries.length,
       quizCount: quizQuestions.length,
       galleryCount,

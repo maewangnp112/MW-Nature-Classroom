@@ -6,6 +6,9 @@ import {
   type BookingRulesConfig,
   type BookingSchedule,
   type EcologyEntry,
+  type FirstAidBagConfig,
+  type FirstAidEquipmentItem,
+  type FirstAidTopic,
   type GalleryPhoto,
   type LearningModule,
   type NatureHandbookItem,
@@ -322,6 +325,9 @@ export interface FullBackupPayload {
   trails: Trail[];
   modules: LearningModule[];
   handbookItems: NatureHandbookItem[];
+  firstAidBag?: FirstAidBagConfig;
+  firstAidEquipment?: FirstAidEquipmentItem[];
+  firstAidTopics?: FirstAidTopic[];
   bookingRules: BookingRulesConfig;
   quizQuestions: QuizQuestion[];
   bookingSchedule: BookingSchedule;
@@ -393,6 +399,16 @@ export function parseBackupSnapshotJson(rawText: string): ParkBackupSnapshot {
     dataObj.bookingSchedule && typeof dataObj.bookingSchedule === 'object'
       ? (dataObj.bookingSchedule as BookingSchedule)
       : null;
+  const firstAidBag =
+    dataObj.firstAidBag && typeof dataObj.firstAidBag === 'object'
+      ? (dataObj.firstAidBag as FirstAidBagConfig)
+      : undefined;
+  const firstAidEquipment = Array.isArray(dataObj.firstAidEquipment)
+    ? (dataObj.firstAidEquipment as FirstAidEquipmentItem[])
+    : undefined;
+  const firstAidTopics = Array.isArray(dataObj.firstAidTopics)
+    ? (dataObj.firstAidTopics as FirstAidTopic[])
+    : undefined;
 
   if (
     trails.length === 0 &&
@@ -401,6 +417,9 @@ export function parseBackupSnapshotJson(rawText: string): ParkBackupSnapshot {
     quizQuestions.length === 0 &&
     ecologyEntries.length === 0 &&
     galleryPhotos.length === 0 &&
+    !firstAidBag &&
+    (!firstAidEquipment || firstAidEquipment.length === 0) &&
+    (!firstAidTopics || firstAidTopics.length === 0) &&
     !bookingRules &&
     !bookingSchedule
   ) {
@@ -417,6 +436,9 @@ export function parseBackupSnapshotJson(rawText: string): ParkBackupSnapshot {
       trails,
       modules,
       handbookItems,
+      ...(firstAidBag ? { firstAidBag } : {}),
+      ...(firstAidEquipment ? { firstAidEquipment } : {}),
+      ...(firstAidTopics ? { firstAidTopics } : {}),
       bookingRules: bookingRules || {
         id: 'global',
         headerTitle: 'กฎระเบียบและข้อปฏิบัติการเข้าศึกษาธรรมชาติ อุทยานแห่งชาติแม่วาง',
@@ -628,6 +650,58 @@ export async function backupAllDataToGoogleSheet(
           formatImageSourceForSheet(g.imageUrl),
           clampSheetCell(g.driveFileId || ''),
         ]),
+      ],
+    },
+    {
+      title: 'ตั้งค่ากระเป๋ายาปฐมพยาบาล',
+      rows: [
+        ['หัวข้อแผนภาพกระเป๋ายา', clampSheetCell(payload.firstAidBag?.title || '-')],
+        ['คำอธิบายแผนภาพ', clampSheetCell(payload.firstAidBag?.subtitle || '-')],
+        ['รูปภาพกระเป๋ายาหลัก', formatImageSourceForSheet(payload.firstAidBag?.bagImageUrl)],
+        ['รหัส', 'ลำดับ', 'ตำแหน่ง', 'พิกัด X(%)', 'พิกัด Y(%)', 'ชื่ออุปกรณ์', 'รูปภาพอุปกรณ์', 'คำอธิบาย'],
+        ...(payload.firstAidEquipment || []).map((eq) => [
+          clampSheetCell(eq.id),
+          String(eq.order),
+          clampSheetCell(eq.placement),
+          String(eq.anchorX),
+          String(eq.anchorY),
+          clampSheetCell(eq.name),
+          formatImageSourceForSheet(eq.imageUrl),
+          clampSheetCell(eq.detail),
+        ]),
+      ],
+    },
+    {
+      title: 'ตั้งค่าขั้นตอนปฐมพยาบาล',
+      rows: [
+        ['รหัสหัวข้อ', 'ลำดับหัวข้อ', 'หัวข้อการปฐมพยาบาล', 'คำอธิบายภาพรวม', 'ข้อควรระวัง', 'ลำดับขั้นตอน', 'ชื่อขั้นตอน', 'รูปภาพขั้นตอน', 'คำอธิบายขั้นตอน'],
+        ...(payload.firstAidTopics || []).flatMap((topic) =>
+          topic.steps && topic.steps.length > 0
+            ? topic.steps.map((step) => [
+                clampSheetCell(topic.id),
+                String(topic.order),
+                clampSheetCell(topic.title),
+                clampSheetCell(topic.summary),
+                clampSheetCell(topic.cautionNote || ''),
+                String(step.order),
+                clampSheetCell(step.title),
+                formatImageSourceForSheet(step.imageUrl),
+                clampSheetCell(step.description),
+              ])
+            : [
+                [
+                  clampSheetCell(topic.id),
+                  String(topic.order),
+                  clampSheetCell(topic.title),
+                  clampSheetCell(topic.summary),
+                  clampSheetCell(topic.cautionNote || ''),
+                  '-',
+                  '-',
+                  '-',
+                  '-',
+                ],
+              ]
+        ),
       ],
     },
   ];

@@ -7,6 +7,7 @@ interface SafeImageProps {
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  onLoad?: () => void;
 }
 
 export const SafeImage: React.FC<SafeImageProps> = ({
@@ -14,6 +15,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   alt,
   className = 'w-full h-full object-cover',
   fallbackTitle,
+  onLoad,
 }) => {
   const [failed, setFailed] = useState(false);
 
@@ -43,6 +45,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       src={validSrc}
       alt={alt}
       referrerPolicy="no-referrer"
+      onLoad={onLoad}
       onError={() => setFailed(true)}
       className={className}
     />

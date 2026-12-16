@@ -45,10 +45,11 @@ interface Props {
   onStartBooking: () => void;
   onExploreClassroom: () => void;
   onOpenClassroomPage: () => void;
+  onOpenFirstAidPage?: () => void;
   onOpenFeesPage: () => void;
 }
 
-type GuideTab = 'prep' | 'firstaid' | 'survival';
+type GuideTab = 'prep' | 'survival';
 
 export const NatureClassroomSection: React.FC<Props> = ({
   modules,
@@ -60,6 +61,7 @@ export const NatureClassroomSection: React.FC<Props> = ({
   onStartBooking,
   onExploreClassroom,
   onOpenClassroomPage,
+  onOpenFirstAidPage,
   onOpenFeesPage,
 }) => {
   const [guideTab, setGuideTab] = useState<GuideTab>('prep');
@@ -95,13 +97,6 @@ export const NatureClassroomSection: React.FC<Props> = ({
         .sort((a, b) => a.order - b.order),
     [activeHandbook]
   );
-  const firstAidItems = useMemo(
-    () =>
-      activeHandbook
-        .filter((item) => item.category === 'firstaid')
-        .sort((a, b) => a.order - b.order),
-    [activeHandbook]
-  );
   const survivalItems = useMemo(
     () =>
       activeHandbook
@@ -124,30 +119,21 @@ export const NatureClassroomSection: React.FC<Props> = ({
         cat: 'prep' as GuideTab,
         catLabel: 'การเตรียมตัวและอุปกรณ์',
       })),
-      ...firstAidItems.map((item) => ({
-        ...item,
-        cat: 'firstaid' as GuideTab,
-        catLabel: 'การปฐมพยาบาลเบื้องต้น',
-      })),
       ...survivalItems.map((item) => ({
         ...item,
         cat: 'survival' as GuideTab,
         catLabel: 'การดำรงชีพในป่า',
       })),
     ],
-    [prepItems, firstAidItems, survivalItems]
+    [prepItems, survivalItems]
   );
 
   const categoryStartIndex: Record<GuideTab, number> = useMemo(
     () => ({
       prep: prepItems.length > 0 ? 0 : -1,
-      firstaid: firstAidItems.length > 0 ? prepItems.length : -1,
-      survival:
-        survivalItems.length > 0
-          ? prepItems.length + firstAidItems.length
-          : -1,
+      survival: survivalItems.length > 0 ? prepItems.length : -1,
     }),
-    [prepItems.length, firstAidItems.length, survivalItems.length]
+    [prepItems.length, survivalItems.length]
   );
 
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
@@ -411,7 +397,7 @@ export const NatureClassroomSection: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* Interactive 3-Tab Classroom Guide (Preparation / First Aid / Survival) */}
+      {/* Interactive 2-Tab Classroom Guide (Preparation / Survival) */}
       <section
         id="classroom"
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
@@ -423,7 +409,7 @@ export const NatureClassroomSection: React.FC<Props> = ({
                 คู่มือห้องเรียนธรรมชาติ
               </p>
               <h2 className="text-2xl sm:text-3xl font-display font-bold text-[#20372F]">
-                การเตรียมตัว ปฐมพยาบาล และดำรงชีพในป่า
+                การเตรียมตัวและดำรงชีพในป่า
               </h2>
             </div>
             <p className="text-sm text-[#20372F]/85 max-w-lg">
@@ -452,21 +438,6 @@ export const NatureClassroomSection: React.FC<Props> = ({
               >
                 <Backpack className="w-4 h-4 shrink-0" />
                 <span>การเตรียมตัวและอุปกรณ์</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={guideTab === 'firstaid'}
-                onClick={() => handleSelectCategoryTab('firstaid')}
-                className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  guideTab === 'firstaid'
-                    ? 'bg-[#20372F] text-[#F1CA30]'
-                    : 'text-[#20372F] hover:text-[#518E45]'
-                }`}
-              >
-                <HeartPulse className="w-4 h-4 shrink-0" />
-                <span>การปฐมพยาบาลเบื้องต้น</span>
               </button>
 
               <button
@@ -537,7 +508,7 @@ export const NatureClassroomSection: React.FC<Props> = ({
             )}
           </div>
 
-          {/* Interactive 3-Category Carousel */}
+          {/* Interactive 2-Category Carousel */}
           <div
             role="region"
             aria-roledescription="carousel"
@@ -709,6 +680,17 @@ export const NatureClassroomSection: React.FC<Props> = ({
                     {PARK_OFFICIAL_INFO.hotline}
                   </p>
                 </div>
+                {onOpenFirstAidPage && (
+                  <button
+                    type="button"
+                    onClick={onOpenFirstAidPage}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-white/10 border border-[#F1CA30]/50 text-[#F1CA30] text-xs font-semibold hover:bg-[#F1CA30] hover:text-[#20372F] transition-colors whitespace-nowrap"
+                  >
+                    <HeartPulse className="w-4 h-4 shrink-0" />
+                    <span>ดูคู่มือการปฐมพยาบาลเบื้องต้น</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                  </button>
+                )}
               </div>
             </aside>
           </div>

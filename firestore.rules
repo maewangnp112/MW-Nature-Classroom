@@ -372,6 +372,67 @@ service cloud.firestore {
         data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
     }
 
+    function isValidFirstAidBagConfig(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'subtitle', 'bagImageUrl', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'subtitle', 'bagImageUrl', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.subtitle is string && data.subtitle.size() <= 400 &&
+        data.bagImageUrl is string && data.bagImageUrl.size() >= 1 && data.bagImageUrl.size() <= 350000 &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidFirstAidEquipmentItem(data) {
+      return data.keys().hasAll([
+          'id', 'order', 'name', 'detail', 'placement', 'anchorX', 'anchorY', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'order', 'name', 'detail', 'imageUrl', 'placement', 'anchorX', 'anchorY', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.order is number && data.order >= 0 && data.order <= 999 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.detail is string && data.detail.size() <= 600 &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000)) &&
+        data.placement in ['left', 'right', 'bottom'] &&
+        data.anchorX is number && data.anchorX >= 0 && data.anchorX <= 100 &&
+        data.anchorY is number && data.anchorY >= 0 && data.anchorY <= 100 &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidFirstAidTopic(data) {
+      return data.keys().hasAll([
+          'id', 'order', 'title', 'summary', 'steps', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'order', 'title', 'summary', 'cautionNote', 'steps', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.order is number && data.order >= 0 && data.order <= 999 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.summary is string && data.summary.size() <= 1500 &&
+        (!('cautionNote' in data) || (data.cautionNote is string && data.cautionNote.size() <= 600)) &&
+        data.steps is list &&
+        data.steps.size() <= 10 &&
+        (data.steps.size() == 0 || (
+          data.steps[0] is map &&
+          data.steps[0].keys().hasAll(['order', 'title', 'description']) &&
+          data.steps[0].keys().hasOnly(['order', 'title', 'description', 'imageUrl']) &&
+          data.steps[0].order is number && data.steps[0].order >= 0 && data.steps[0].order <= 99 &&
+          data.steps[0].title is string && data.steps[0].title.size() >= 1 && data.steps[0].title.size() <= 200 &&
+          data.steps[0].description is string && data.steps[0].description.size() <= 1200 &&
+          (!('imageUrl' in data.steps[0]) || (data.steps[0].imageUrl is string && data.steps[0].imageUrl.size() <= 350000))
+        )) &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
     // ─── Trails Collection ────────────────────────────────────────────────────
     match /trails/{trailId} {
       allow get: if isValidId(trailId);
@@ -625,6 +686,63 @@ service cloud.firestore {
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(stateId);
+    }
+
+    // ─── First-Aid Bag Diagram Config ─────────────────────────────────────────
+    match /firstAidBag/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(configId) &&
+        isValidFirstAidBagConfig(incoming()) &&
+        incoming().id == configId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(configId) &&
+        isValidFirstAidBagConfig(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // ─── First-Aid Equipment Callout Items ────────────────────────────────────
+    match /firstAidEquipment/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(itemId) &&
+        isValidFirstAidEquipmentItem(incoming()) &&
+        incoming().id == itemId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(itemId) &&
+        isValidFirstAidEquipmentItem(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    // ─── First-Aid Topics & Multi-Step Instructions ───────────────────────────
+    match /firstAidTopics/{topicId} {
+      allow get: if isValidId(topicId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(topicId) &&
+        isValidFirstAidTopic(incoming()) &&
+        incoming().id == topicId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(topicId) &&
+        isValidFirstAidTopic(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(topicId);
     }
   }
 }

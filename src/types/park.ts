@@ -142,6 +142,48 @@ export interface NatureHandbookItem {
   updatedBy?: string;
 }
 
+export type FirstAidEquipmentPlacement = 'left' | 'right' | 'bottom';
+
+export interface FirstAidBagConfig {
+  id: string;
+  title: string;
+  subtitle: string;
+  bagImageUrl: string;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface FirstAidEquipmentItem {
+  id: string;
+  order: number;
+  name: string;
+  detail: string;
+  imageUrl?: string;
+  placement: FirstAidEquipmentPlacement;
+  anchorX: number;
+  anchorY: number;
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
+export interface FirstAidStep {
+  order: number;
+  title: string;
+  description: string;
+  imageUrl?: string;
+}
+
+export interface FirstAidTopic {
+  id: string;
+  order: number;
+  title: string;
+  summary: string;
+  cautionNote?: string;
+  steps: FirstAidStep[];
+  updatedAt?: unknown;
+  updatedBy?: string;
+}
+
 export interface BookingRuleItem {
   title: string;
   detail: string;

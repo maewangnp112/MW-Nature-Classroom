@@ -5,6 +5,7 @@ import {
   BookOpen,
   Calendar,
   Footprints,
+  HeartPulse,
   Home,
   Lock,
   LogOut,
@@ -14,6 +15,7 @@ import {
 import { BookingSection } from './components/BookingSection';
 import { ClassroomLearningPage } from './components/ClassroomLearningPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FirstAidPage } from './components/FirstAidPage';
 import { NatureClassroomSection } from './components/NatureClassroomSection';
 import { OfficerGmailComposeModal } from './components/OfficerGmailComposeModal';
 import { ParkFeesPage } from './components/ParkFeesPage';
@@ -27,6 +29,9 @@ import {
   DEFAULT_BOOKING_SCHEDULE,
   DEFAULT_ECO_QUIZ_QUESTIONS,
   DEFAULT_ECOLOGY_ENTRIES,
+  DEFAULT_FIRST_AID_BAG_CONFIG,
+  DEFAULT_FIRST_AID_EQUIPMENT,
+  DEFAULT_FIRST_AID_TOPICS,
   DEFAULT_GALLERY_PHOTOS,
   DEFAULT_HANDBOOK_ITEMS,
   DEFAULT_LEARNING_MODULES,
@@ -49,6 +54,9 @@ import {
   fetchBookingSchedule,
   fetchDailyQuota,
   fetchEcologyEntries,
+  fetchFirstAidBagConfig,
+  fetchFirstAidEquipment,
+  fetchFirstAidTopics,
   fetchGalleryPhotos,
   fetchHandbookItems,
   fetchLearningModules,
@@ -64,6 +72,9 @@ import {
   type BookingRulesConfig,
   type BookingSchedule,
   type EcologyEntry,
+  type FirstAidBagConfig,
+  type FirstAidEquipmentItem,
+  type FirstAidTopic,
   type GalleryPhoto,
   type LearningModule,
   type NatureHandbookItem,
@@ -81,7 +92,7 @@ export default function App() {
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<
-    'home' | 'fees' | 'classroom' | 'booking' | 'staff'
+    'home' | 'fees' | 'classroom' | 'firstaid' | 'booking' | 'staff'
   >('home');
 
   const [trails, setTrails] = useState<Trail[]>(DEFAULT_TRAILS);
@@ -106,6 +117,15 @@ export default function App() {
   const [gallery, setGallery] = useState<GalleryPhoto[]>(DEFAULT_GALLERY_PHOTOS);
   const [bookingSchedule, setBookingSchedule] = useState<BookingSchedule>(
     DEFAULT_BOOKING_SCHEDULE
+  );
+  const [firstAidBag, setFirstAidBag] = useState<FirstAidBagConfig>(
+    DEFAULT_FIRST_AID_BAG_CONFIG
+  );
+  const [firstAidEquipment, setFirstAidEquipment] = useState<
+    FirstAidEquipmentItem[]
+  >(DEFAULT_FIRST_AID_EQUIPMENT);
+  const [firstAidTopics, setFirstAidTopics] = useState<FirstAidTopic[]>(
+    DEFAULT_FIRST_AID_TOPICS
   );
   const [quotaMap, setQuotaMap] = useState<Record<string, number>>({});
 
@@ -172,17 +192,31 @@ export default function App() {
 
   const refreshPublicData = useCallback(async () => {
     try {
-      const [tList, mList, hList, eList, qList, rulesCfg, gList, sched] =
-        await Promise.all([
-          fetchTrails(),
-          fetchLearningModules(),
-          fetchHandbookItems(),
-          fetchEcologyEntries(),
-          fetchQuizQuestions(),
-          fetchBookingRulesConfig(),
-          fetchGalleryPhotos(),
-          fetchBookingSchedule(),
-        ]);
+      const [
+        tList,
+        mList,
+        hList,
+        eList,
+        qList,
+        rulesCfg,
+        gList,
+        sched,
+        faBag,
+        faEquipment,
+        faTopics,
+      ] = await Promise.all([
+        fetchTrails(),
+        fetchLearningModules(),
+        fetchHandbookItems(),
+        fetchEcologyEntries(),
+        fetchQuizQuestions(),
+        fetchBookingRulesConfig(),
+        fetchGalleryPhotos(),
+        fetchBookingSchedule(),
+        fetchFirstAidBagConfig(),
+        fetchFirstAidEquipment(),
+        fetchFirstAidTopics(),
+      ]);
       catalogLoadedRef.current = true;
       setTrails(tList);
       setModules(mList);
@@ -192,6 +226,9 @@ export default function App() {
       setBookingRules(rulesCfg);
       setGallery(gList);
       setBookingSchedule(sched);
+      setFirstAidBag(faBag);
+      setFirstAidEquipment(faEquipment);
+      setFirstAidTopics(faTopics);
     } catch (err) {
       console.error('Failed to refresh park catalog:', err);
     }
@@ -299,6 +336,11 @@ export default function App() {
 
   const handleOpenClassroomPage = () => {
     setActiveView('classroom');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenFirstAidPage = () => {
+    setActiveView('firstaid');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -440,6 +482,17 @@ export default function App() {
                 </button>
                 <button
                   type="button"
+                  onClick={handleOpenFirstAidPage}
+                  className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                    activeView === 'firstaid'
+                      ? 'text-[#F1CA30] border-b-2 border-[#F1CA30]'
+                      : 'text-[#F9F6EB] hover:text-[#F1CA30]'
+                  }`}
+                >
+                  การปฐมพยาบาล
+                </button>
+                <button
+                  type="button"
                   onClick={() => navigateHomeToSection('trails')}
                   className="text-[#F9F6EB] hover:text-[#F1CA30] py-1 transition-colors whitespace-nowrap shrink-0"
                 >
@@ -495,6 +548,20 @@ export default function App() {
                 onBackHome={() => navigateHomeToSection('top')}
                 onGoToBooking={() => handleOpenBookingPage()}
               />
+            ) : activeView === 'firstaid' ? (
+              <div className="no-print">
+                <FirstAidPage
+                  firstAidBag={firstAidBag}
+                  firstAidEquipment={firstAidEquipment}
+                  firstAidTopics={firstAidTopics}
+                  handbookFirstAidItems={handbookItems.filter(
+                    (item) => item.category === 'firstaid'
+                  )}
+                  onBackHome={() => navigateHomeToSection('top')}
+                  onOpenClassroomPage={handleOpenClassroomPage}
+                  onGoToBooking={() => handleOpenBookingPage()}
+                />
+              </div>
             ) : activeView === 'booking' ? (
               <div className="no-print">
                 <BookingSection
@@ -528,6 +595,9 @@ export default function App() {
                 trails={trails}
                 modules={modules}
                 handbookItems={handbookItems}
+                firstAidBag={firstAidBag}
+                firstAidEquipment={firstAidEquipment}
+                firstAidTopics={firstAidTopics}
                 ecologyEntries={ecologyEntries}
                 quizQuestions={quizQuestions}
                 bookingRules={bookingRules}
@@ -565,6 +635,7 @@ export default function App() {
                   onStartBooking={() => handleOpenBookingPage()}
                   onExploreClassroom={handleOpenClassroomPage}
                   onOpenClassroomPage={handleOpenClassroomPage}
+                  onOpenFirstAidPage={handleOpenFirstAidPage}
                   onOpenFeesPage={handleOpenFeesPage}
                 />
 
@@ -631,7 +702,7 @@ export default function App() {
           {/* Mobile Quick Bottom Navigation */}
           <nav
             aria-label="เมนูหลักมือถือ"
-            className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#20372F]/95 backdrop-blur-md text-[#F9F6EB] border-t border-[#518E45]/40 h-16 px-4 grid grid-cols-4 items-center"
+            className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#20372F]/95 backdrop-blur-md text-[#F9F6EB] border-t border-[#518E45]/40 h-16 px-2 grid grid-cols-5 items-center"
           >
             <button
               type="button"
@@ -641,7 +712,7 @@ export default function App() {
               }`}
             >
               <Home className="w-5 h-5" />
-              <span className="text-[11px] font-medium">หน้าหลัก</span>
+              <span className="text-[10px] sm:text-[11px] font-medium whitespace-nowrap">หน้าหลัก</span>
             </button>
             <button
               type="button"
@@ -651,7 +722,17 @@ export default function App() {
               }`}
             >
               <BookOpen className="w-5 h-5" />
-              <span className="text-[11px] font-medium">บทเรียน</span>
+              <span className="text-[10px] sm:text-[11px] font-medium whitespace-nowrap">บทเรียน</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenFirstAidPage}
+              className={`flex flex-col items-center justify-center gap-0.5 ${
+                activeView === 'firstaid' ? 'text-[#F1CA30]' : 'text-[#F9F6EB]'
+              }`}
+            >
+              <HeartPulse className="w-5 h-5" />
+              <span className="text-[10px] sm:text-[11px] font-medium whitespace-nowrap">ปฐมพยาบาล</span>
             </button>
             <button
               type="button"
@@ -661,7 +742,7 @@ export default function App() {
               }`}
             >
               <Ticket className="w-5 h-5" />
-              <span className="text-[11px] font-medium">ค่าบริการ</span>
+              <span className="text-[10px] sm:text-[11px] font-medium whitespace-nowrap">ค่าบริการ</span>
             </button>
             <button
               type="button"
@@ -671,7 +752,7 @@ export default function App() {
               }`}
             >
               <Calendar className="w-5 h-5" />
-              <span className="text-[11px] font-medium">จองเส้นทาง</span>
+              <span className="text-[10px] sm:text-[11px] font-medium whitespace-nowrap">จองเส้นทาง</span>
             </button>
           </nav>
 
